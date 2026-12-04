@@ -70,7 +70,7 @@ export function pointsInBounds(minLat: number, minLon: number, maxLat: number, m
 
 /** 奥まで入ったときの、所要時間（分）・難易度・移動予測範囲（半径m） */
 export function deepInfo(p: MapPoint): { minutes: number; stars: string; radius: number } {
-  return { minutes: 8 + p.level * 6, stars: '★'.repeat(p.level) + '☆'.repeat(3 - p.level), radius: 120 + p.level * 110 };
+  return { minutes: 8 + p.level * 6, stars: '★'.repeat(p.level) + '☆'.repeat(3 - p.level), radius: 150 };
 }
 
 // ---------- 場所の記録（この端末の中だけ） ----------

@@ -56,6 +56,7 @@ export function MapScreen({ dev, onBack }: Props) {
   const [routeLine, setRouteLine] = useState<LL[] | null>(null);
   const [routeStat, setRouteStat] = useState<{ len: number; min: number; real: boolean; why: string } | null>(null);
   const [walk, setWalk] = useState<Walk | null>(null);
+  const [kind, setKind] = useState<'short' | 'long'>('short');
   const [routeBusy, setRouteBusy] = useState(false);
   const [center, setCenter] = useState<LL>(DEFAULT_POS);
   const [follow, setFollow] = useState(true);
@@ -195,7 +196,7 @@ export function MapScreen({ dev, onBack }: Props) {
 
   /** 入口(ゆがみの核)から出て、3つの地点を回って、核へ戻る輪っか */
   function loopStops(p: MapPoint): LL[] {
-    const R = (deepInfo(p).radius * 0.6) / 111000;
+    const R = (kind === 'long' ? 125 : 65) / 111000; // 半径150m以内に収まる大きさ
     const wps: LL[] = [];
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.8;
@@ -549,8 +550,12 @@ export function MapScreen({ dev, onBack }: Props) {
                 <dl className="map-info">
                   <div><dt>所要時間</dt><dd>約 {info.minutes} 分</dd></div>
                   <div><dt>難易度</dt><dd>{info.stars}</dd></div>
-                  <div><dt>移動予測範囲</dt><dd>半径 約 {info.radius}m</dd></div>
+                  <div><dt>移動予測範囲</dt><dd>半径 {info.radius}m以内</dd></div>
                 </dl>
+                <div className="board-chips" role="group" aria-label="ルートの長さ">
+                  <button type="button" className={`chip ${kind === 'short' ? 'on' : ''}`} aria-pressed={kind === 'short'} onClick={() => { setKind('short'); clearRoute(); }}>短めのルート（半径約65m）</button>
+                  <button type="button" className={`chip ${kind === 'long' ? 'on' : ''}`} aria-pressed={kind === 'long'} onClick={() => { setKind('long'); clearRoute(); }}>長めのルート（半径約125m）</button>
+                </div>
                 {routeBusy && <p className="small" role="status">道に沿ったルートを調べています…</p>}
                 {route && routeStat && (
                   <p className="small" role="status">
@@ -575,7 +580,7 @@ export function MapScreen({ dev, onBack }: Props) {
                     入る（その場で3問）
                   </button>
                   <button type="button" className="btn primary" disabled={!ok || routeBusy} onClick={() => void startWalk(selected)}>
-                    ルートを歩いて解く（1周・本格）
+                    ルートを歩いて解く（1周・{kind === 'long' ? '長め' : '短め'}）
                   </button>
                   <button type="button" className="btn ghost" onClick={() => { clearRoute(); setPhase({ t: 'info', p: selected }); }}>もどる</button>
                 </div>
