@@ -1768,3 +1768,7 @@ html { background: #050a22; }
 }
 .creator-edit .char-row select { width: 64px; flex: none; }
 .char-row input { min-width: 90px; }
+.mp.cp { width: 34px; height: 34px; display: grid; place-items: center; font-weight: 700; pointer-events: none; }
+.mp.cp.next { border-color: #fff; background: rgba(255, 226, 160, .35); animation: cp-pulse 1.4s ease-in-out infinite; }
+.mp.cp.done { opacity: .4; }
+@keyframes cp-pulse { 50% { box-shadow: 0 0 24px rgba(255, 226, 160, 1); } }

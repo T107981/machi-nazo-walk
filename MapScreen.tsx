@@ -5,7 +5,7 @@ import { SubPuzzleCard } from './PuzzleCard';
 import { toLines } from './script';
 import { distanceM, project, tileUrl, unproject, TILE } from './mapgeo';
 import {
-  RIFT_INTRO, RIFT_MID, RIFT_OUTRO, deepInfo, loadMapSave, makePuzzle, pointsInBounds, saveMapSave,
+  RIFT_INTRO, RIFT_MID, RIFT_OUTRO, WALK_BACK, WALK_CP, WALK_GOT, WALK_INTRO, WALK_OUTRO, deepInfo, loadMapSave, makePuzzle, pointsInBounds, saveMapSave,
   type MapPoint, type MapSave,
 } from './rifts';
 import { addPoints } from './rank';
@@ -25,6 +25,18 @@ function seedOf(id: string): number {
   return a * 7919 + b;
 }
 
+type Walk = {
+  p: MapPoint;
+  line: LL[];
+  cps: LL[];
+  /** 0〜2 = 何個目の地点に向かうか、3 = 核へ戻る */
+  i: number;
+  sub: 'intro' | 'go' | 'story' | 'puzzle' | 'got' | 'back' | 'outro';
+  real: boolean;
+  len: number;
+  min: number;
+};
+
 type Phase =
   | { t: 'map' }
   | { t: 'info'; p: MapPoint }
@@ -38,7 +50,13 @@ export function MapScreen({ dev, onBack }: Props) {
   const [size, setSize] = useState({ w: 390, h: 600 });
   const [z, setZ] = useState(17);
   const [pos, setPos] = useState<LL>(DEFAULT_POS);
-  const [gps, setGps] = useState<'wait' | 'ok' | 'denied' | 'none'>('wait');
+  const [gps, setGps] = useState<'wait' | 'ok' | 'denied' | 'unavailable' | 'timeout' | 'none'>('wait');
+  const [acc, setAcc] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [routeLine, setRouteLine] = useState<LL[] | null>(null);
+  const [routeStat, setRouteStat] = useState<{ len: number; min: number; real: boolean; why: string } | null>(null);
+  const [walk, setWalk] = useState<Walk | null>(null);
+  const [routeBusy, setRouteBusy] = useState(false);
   const [center, setCenter] = useState<LL>(DEFAULT_POS);
   const [follow, setFollow] = useState(true);
   const [save, setSave] = useState<MapSave>(loadMapSave);
@@ -65,22 +83,28 @@ export function MapScreen({ dev, onBack }: Props) {
     return () => ro?.disconnect();
   }, [phase.t]);
 
-  // 現在地
+  // 現在地：まず素早く1回（精度ひかえめ）、そのあと動きを見守る（精度高め）
   useEffect(() => {
     if (!navigator.geolocation) {
       setGps('none');
       return;
     }
-    const id = navigator.geolocation.watchPosition(
-      (p) => {
-        setGps('ok');
-        setPos({ lat: p.coords.latitude, lon: p.coords.longitude });
-      },
-      () => setGps('denied'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
-    );
+    setGps('wait');
+    let got = false;
+    const onPos = (p: GeolocationPosition) => {
+      got = true;
+      setGps('ok');
+      setAcc(Math.round(p.coords.accuracy));
+      setPos({ lat: p.coords.latitude, lon: p.coords.longitude });
+    };
+    const onErr = (e: GeolocationPositionError) => {
+      if (got) return; // 一度とれていれば、一時的な失敗は気にしない
+      setGps(e.code === 1 ? 'denied' : e.code === 2 ? 'unavailable' : 'timeout');
+    };
+    navigator.geolocation.getCurrentPosition(onPos, onErr, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+    const id = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 40000 });
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [retry]);
 
   // 追従
   useEffect(() => {
@@ -121,6 +145,85 @@ export function MapScreen({ dev, onBack }: Props) {
       }
   }
 
+  function clearRoute() {
+    setRoute(false);
+    setRouteLine(null);
+    setRouteStat(null);
+    setRouteBusy(false);
+  }
+
+  /** 道路データから、道に沿ったルートを調べる。上から順に試し、だめなら直線の目安にする */
+  async function fetchRoute(stops: LL[]): Promise<{ line: LL[]; snapped: LL[]; len: number; min: number; real: boolean; why: string }> {
+    const custom = import.meta.env?.VITE_ROUTE_URL as string | undefined;
+    const providers: Array<{ name: string; base: string }> = [
+      ...(custom ? [{ name: '指定サーバー', base: custom }] : []),
+      { name: '歩き用', base: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving' },
+      { name: '車道ベース', base: 'https://router.project-osrm.org/route/v1/driving' },
+    ];
+    const coords = stops.map((s) => `${s.lon.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+    const why: string[] = [];
+    for (const pv of providers) {
+      try {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 12000);
+        const res = await fetch(`${pv.base}/${coords}?overview=full&geometries=geojson`, { signal: ctl.signal });
+        clearTimeout(timer);
+        const j = (await res.json()) as {
+          code?: string;
+          routes?: Array<{ distance: number; duration: number; geometry: { coordinates: number[][] } }>;
+          waypoints?: Array<{ location: [number, number] }>;
+        };
+        const r = j.routes?.[0];
+        if (!res.ok || j.code !== 'Ok' || !r || r.geometry.coordinates.length < 2) throw new Error(`${res.status} ${j.code ?? ''}`);
+        const snapped = (j.waypoints ?? []).map((w) => ({ lat: w.location[1], lon: w.location[0] }));
+        return {
+          line: r.geometry.coordinates.map(([lon, lat]) => ({ lat, lon })),
+          snapped: snapped.length === stops.length ? snapped : stops,
+          len: r.distance,
+          min: Math.max(1, Math.round(Math.max(r.duration / 60, r.distance / 90))),
+          real: true,
+          why: pv.name === '車道ベース' ? '（車道ベースの目安です）' : '',
+        };
+      } catch (e) {
+        why.push(`${pv.name}:${e instanceof Error ? e.message : '通信できず'}`);
+      }
+    }
+    let len = 0;
+    for (let i = 1; i < stops.length; i++) len += distanceM(stops[i - 1], stops[i]);
+    return { line: stops, snapped: stops, len, min: Math.round(len / WALK_M_PER_MIN), real: false, why: why.join(' / ') };
+  }
+
+  /** 入口(ゆがみの核)から出て、3つの地点を回って、核へ戻る輪っか */
+  function loopStops(p: MapPoint): LL[] {
+    const R = (deepInfo(p).radius * 0.6) / 111000;
+    const wps: LL[] = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.8;
+      wps.push({ lat: p.lat + Math.sin(a) * R, lon: p.lon + (Math.cos(a) * R) / Math.cos((p.lat * Math.PI) / 180) });
+    }
+    return [p, ...wps, p];
+  }
+
+  async function predictRoute(p: MapPoint) {
+    setRoute(true);
+    setRouteBusy(true);
+    const r = await fetchRoute([pos, ...loopStops(p).slice(1, 4), p]);
+    setRouteLine(r.line);
+    setRouteStat({ len: r.len, min: r.min, real: r.real, why: r.why });
+    setRouteBusy(false);
+  }
+
+  async function startWalk(p: MapPoint) {
+    setRouteBusy(true);
+    const r = await fetchRoute(loopStops(p));
+    setRouteBusy(false);
+    setRoute(false);
+    setRouteLine(null);
+    setRouteStat(null);
+    setWalk({ p, line: r.line, cps: r.snapped.slice(1, 4), i: 0, sub: 'intro', real: r.real, len: r.len, min: r.min });
+    setPhase({ t: 'map' });
+  }
+
   function effKind(p: MapPoint): 'rift' | 'unknown' | 'taken' {
     if (p.kind === 'rift') return 'rift';
     if (!save.found.includes(p.id)) return 'unknown';
@@ -131,7 +234,7 @@ export function MapScreen({ dev, onBack }: Props) {
 
   function tapPoint(p: MapPoint) {
     setMsg('');
-    setRoute(false);
+    clearRoute();
     const k = effKind(p);
     if (k === 'taken') {
       setMsg('ここの預かりものは、もう拾いました。');
@@ -235,24 +338,41 @@ export function MapScreen({ dev, onBack }: Props) {
     );
   }
 
+  // ---------- ルートを歩く：会話と謎の画面 ----------
+  if (walk && walk.sub !== 'go') {
+    const w = walk;
+    const seed = seedOf(w.p.id);
+    const kinds = ['rev', 'shift', 'seq'] as const;
+    const set = (patch: Partial<Walk>) => setWalk({ ...w, ...patch });
+    if (w.sub === 'intro') return <DialogueScreen key="wi" lines={toLines(WALK_INTRO(w.p.name))} onDone={() => set({ sub: 'go' })} />;
+    if (w.sub === 'story') return <DialogueScreen key={`ws${w.i}`} lines={toLines(WALK_CP[w.i])} onDone={() => set({ sub: 'puzzle' })} />;
+    if (w.sub === 'puzzle')
+      return (
+        <main className="screen">
+          <header className="play-header"><button type="button" className="link" onClick={() => set({ sub: 'go' })}>← 地図へ（あとで続ける）</button></header>
+          <SubPuzzleCard key={`wp${w.i}`} label={`${w.p.name}　地点 ${w.i + 1} / 3`} puzzle={makePuzzle(seed, kinds[w.i], w.i + 1)} onSolved={() => set({ sub: 'got' })} />
+        </main>
+      );
+    if (w.sub === 'got')
+      return <DialogueScreen key={`wg${w.i}`} lines={toLines(WALK_GOT(w.i + 1) + (w.i === 2 ? '\n\n' + WALK_BACK : ''))} onDone={() => set({ i: w.i + 1, sub: 'go' })} />;
+    return (
+      <DialogueScreen
+        key="wo"
+        lines={toLines(WALK_OUTRO(w.p.name))}
+        onDone={() => {
+          addPoints(`deep:${w.p.id}`, 'deep');
+          commit({ ...save, cleared: { ...save.cleared, [w.p.id]: 'd' } });
+          setMsg('一周して、ゆがみを根本から解決した！（+40 ポイント）');
+          track('rift_walk_clear');
+          setWalk(null);
+        }}
+      />
+    );
+  }
+
   // ---------- 地図 ----------
   const selected = phase.t === 'info' || phase.t === 'deepinfo' ? phase.p : null;
   const mpp = (156543.03392 * Math.cos((center.lat * Math.PI) / 180)) / 2 ** z;
-  let routePts: LL[] = [];
-  let routeLen = 0;
-  if (route && selected) {
-    const info = deepInfo(selected);
-    const loop: LL[] = [];
-    const R = (info.radius * 0.6) / 111000;
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + 0.6;
-      const j = 0.75 + ((seedOf(selected.id) * (i + 3)) % 5) / 10;
-      loop.push({ lat: selected.lat + Math.sin(a) * R * j, lon: selected.lon + (Math.cos(a) * R * j) / Math.cos((selected.lat * Math.PI) / 180) });
-    }
-    routePts = [pos, ...loop, loop[0], selected];
-    for (let i = 1; i < routePts.length; i++) routeLen += distanceM(routePts[i - 1], routePts[i]);
-  }
-
   return (
     <main className="mapscreen" aria-label="ゆがみマップ">
       <header className="map-top">
@@ -274,7 +394,7 @@ export function MapScreen({ dev, onBack }: Props) {
         ))}
         <div className="map-shade" />
 
-        {route && selected && (
+        {route && selected && routeLine && (
           <svg className="map-svg" width={size.w} height={size.h}>
             <circle
               cx={toScreen(selected).x}
@@ -285,7 +405,7 @@ export function MapScreen({ dev, onBack }: Props) {
               strokeDasharray="6 6"
             />
             <polyline
-              points={routePts.map((q) => `${toScreen(q).x},${toScreen(q).y}`).join(' ')}
+              points={(routeLine ?? []).map((q) => `${toScreen(q).x},${toScreen(q).y}`).join(' ')}
               fill="none"
               stroke="#ffe2a0"
               strokeWidth="3"
@@ -294,6 +414,20 @@ export function MapScreen({ dev, onBack }: Props) {
             />
           </svg>
         )}
+
+        {walk && (
+          <svg className="map-svg" width={size.w} height={size.h}>
+            <polyline points={walk.line.map((q) => `${toScreen(q).x},${toScreen(q).y}`).join(' ')} fill="none" stroke="#ffe2a0" strokeWidth="4" strokeDasharray="2 7" strokeLinecap="round" />
+          </svg>
+        )}
+        {walk && walk.cps.map((c, i) => {
+          const s = toScreen(c);
+          return (
+            <div key={`cp${i}`} className={`mp cp ${i < walk.i ? 'done' : i === walk.i ? 'next' : ''}`} style={{ left: s.x, top: s.y }} aria-label={`地点${i + 1}`}>
+              {i + 1}
+            </div>
+          );
+        })}
 
         {points.map((p) => {
           const k = effKind(p);
@@ -327,10 +461,18 @@ export function MapScreen({ dev, onBack }: Props) {
         <p className="map-attr">© OpenStreetMap contributors</p>
       </div>
 
-      {gps !== 'ok' && (
-        <p className="map-note" role="status">
-          {gps === 'wait' ? '現在地を探しています…（許可のメッセージが出たら「許可」を選んでください）' : '現在地を使えないため、仮の場所（大阪・心斎橋）で表示しています。位置情報を許可すると、あなたの場所に切り替わります。'}
-        </p>
+      {gps === 'ok' ? (
+        <p className="map-note small" role="status">現在地を取得中（誤差 約{acc}m）</p>
+      ) : (
+        <div className="map-note" role="status">
+          {gps === 'wait' && <p>現在地を探しています…（許可のメッセージが出たら「許可」を選んでください）</p>}
+          {gps === 'denied' && <p>位置情報が許可されていません。アドレスバーの左のアイコン →「このサイトの権限」→ 位置情報を「許可」にしてください。Windowsは、設定 → プライバシーとセキュリティ → 位置情報 も「オン」にしてください。</p>}
+          {gps === 'unavailable' && <p>現在地を特定できませんでした。パソコンは、Wi-Fiや位置情報サービスがオフだと失敗しやすいです。スマホで開くと、うまくいきやすいです。</p>}
+          {gps === 'timeout' && <p>現在地の取得に時間がかかっています。屋内だと遅いことがあります。</p>}
+          {gps === 'none' && <p>この端末では、位置情報が使えません。</p>}
+          {gps !== 'wait' && <p>いまは仮の場所（大阪・心斎橋）で表示しています。</p>}
+          <button type="button" className="chip" onClick={() => setRetry((v) => v + 1)}>現在地をとりなおす</button>
+        </div>
       )}
       {msg && phase.t === 'map' && <p className="map-note" role="status">{msg}</p>}
 
@@ -345,7 +487,36 @@ export function MapScreen({ dev, onBack }: Props) {
         </div>
       )}
 
-      {selected && (
+      {walk && walk.sub === 'go' && (() => {
+        const target = walk.i < 3 ? walk.cps[walk.i] : walk.p;
+        const d = Math.round(distanceM(pos, target));
+        const near = noLimit || d <= (walk.i < 3 ? 40 : 60);
+        return (
+          <section className="map-sheet" aria-label="ルートを歩く">
+            <p className="eyebrow">ルートを歩いて解く ／ {walk.p.name}</p>
+            <p className="small">
+              {walk.real ? '地図の点線が、道に沿った予測ルートです。' : '道路データを取得できなかったため、点線は目安の直線です。'}
+              全体 約{Math.round(walk.len)}m・歩いて約{walk.min}分
+            </p>
+            <h2 className="stage-title">{walk.i < 3 ? `地点 ${walk.i + 1} / 3 へ` : '核（入口）へ戻る'}</h2>
+            <p className="small">{near ? 'ここに着いたよ！' : `あと約 ${d}m`}</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!near}
+                onClick={() => setWalk({ ...walk, sub: walk.i < 3 ? 'story' : 'outro' })}
+              >
+                {walk.i < 3 ? 'この地点で謎を解く' : 'ゆがみの核を修復する'}
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setWalk(null)}>中断する</button>
+            </div>
+            <p className="muted small">歩きながらスマホを見ないでください。立ち止まって、安全な場所で。</p>
+          </section>
+        );
+      })()}
+
+      {!walk && selected && (
         <section className="map-sheet" aria-label="ゆがみの情報">
           <p className="eyebrow">ゆがみ ／ 現在地から {dist(selected)}m</p>
           <h2 className="stage-title">{selected.name}</h2>
@@ -380,14 +551,16 @@ export function MapScreen({ dev, onBack }: Props) {
                   <div><dt>難易度</dt><dd>{info.stars}</dd></div>
                   <div><dt>移動予測範囲</dt><dd>半径 約 {info.radius}m</dd></div>
                 </dl>
-                {route && (
+                {routeBusy && <p className="small" role="status">道に沿ったルートを調べています…</p>}
+                {route && routeStat && (
                   <p className="small" role="status">
-                    予測ルート：約 {Math.round(routeLen)}m ／ 歩いて約 {Math.round(routeLen / WALK_M_PER_MIN)} 分（謎の時間は別）。地図の点線が目安です。
+                    {routeStat.real ? `道に沿った予測ルート${routeStat.why}` : '目安の直線ルート（道路データを取得できませんでした）'}：約 {Math.round(routeStat.len)}m ／ 歩いて約 {routeStat.min} 分（謎の時間は別）。地図の点線が目安です。
+                    {!routeStat.real && routeStat.why && <span className="muted"> 理由：{routeStat.why}</span>}
                   </p>
                 )}
                 {!ok && <p className="muted small">入るには、あと約 {dist(selected) - NEAR_DEEP}m 近づく必要があります。</p>}
                 <div className="actions">
-                  <button type="button" className="btn secondary" onClick={() => setRoute((v) => !v)}>
+                  <button type="button" className="btn secondary" disabled={routeBusy} onClick={() => (route ? clearRoute() : void predictRoute(selected))}>
                     {route ? 'ルート予測を消す' : 'ルート予測'}
                   </button>
                   <button
@@ -395,13 +568,16 @@ export function MapScreen({ dev, onBack }: Props) {
                     className="btn primary"
                     disabled={!ok}
                     onClick={() => {
-                      setRoute(false);
+                      clearRoute();
                       setPhase({ t: 'deep', p: selected, step: 0 });
                     }}
                   >
-                    入る
+                    入る（その場で3問）
                   </button>
-                  <button type="button" className="btn ghost" onClick={() => { setRoute(false); setPhase({ t: 'info', p: selected }); }}>もどる</button>
+                  <button type="button" className="btn primary" disabled={!ok || routeBusy} onClick={() => void startWalk(selected)}>
+                    ルートを歩いて解く（1周・本格）
+                  </button>
+                  <button type="button" className="btn ghost" onClick={() => { clearRoute(); setPhase({ t: 'info', p: selected }); }}>もどる</button>
                 </div>
                 <p className="muted small">歩きながらスマホを見ないでください。立ち止まって、安全な場所で。</p>
               </>
