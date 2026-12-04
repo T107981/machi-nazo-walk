@@ -16,6 +16,10 @@ import { ClearScreen } from './ClearScreen';
 import { DailyScreen } from './DailyScreen';
 import { BigRiftScreen } from './BigRiftScreen';
 import { ARScreen } from './ARScreen';
+import { MapScreen } from './MapScreen';
+import { CommScreen } from './CommScreen';
+import { BoardScreen } from './BoardScreen';
+import { CreatorScreen } from './CreatorScreen';
 import { LoadingScreen } from './LoadingScreen';
 import { isDev, wipeAll } from './dev';
 import { resetEnergy } from './energy';
@@ -24,7 +28,7 @@ import ryukaImg from './ryuka.webp';
 
 const DEV = isDev();
 
-type Screen = 'title' | 'home' | 'commute' | 'daily' | 'bigrift' | 'ar' | 'name' | 'rules' | 'dialogue' | 'play' | 'clear';
+type Screen = 'title' | 'home' | 'commute' | 'daily' | 'bigrift' | 'ar' | 'map' | 'comm' | 'board' | 'creator' | 'name' | 'rules' | 'dialogue' | 'play' | 'clear';
 /** 会話画面の種類：謎の前 / 謎のあと / 結末 */
 type Scene = 'intro' | 'outro' | 'ending';
 
@@ -299,6 +303,10 @@ export default function App() {
           onDaily={() => setScreen('daily')}
           onBigRift={() => setScreen('bigrift')}
           onAR={() => setScreen('ar')}
+          onMap={() => setScreen('map')}
+          onComm={() => setScreen('comm')}
+          onBoard={() => setScreen('board')}
+          onCreator={() => setScreen('creator')}
           dev={DEV}
           onDevClear={devClear}
           onDevWipe={devWipe}
@@ -313,6 +321,10 @@ export default function App() {
       {screen === 'daily' && <DailyScreen onBack={() => setScreen('home')} />}
       {screen === 'bigrift' && <BigRiftScreen onBack={() => setScreen('home')} />}
       {screen === 'ar' && <ARScreen dev={DEV} onBack={() => setScreen('home')} />}
+      {screen === 'map' && <MapScreen dev={DEV} onBack={() => setScreen('home')} />}
+      {screen === 'comm' && <CommScreen codename={name} cleared={state?.clearedAt != null} onBack={() => setScreen('home')} />}
+      {screen === 'board' && <BoardScreen codename={name} onBack={() => setScreen('home')} />}
+      {screen === 'creator' && <CreatorScreen codename={name} onBack={() => setScreen('home')} />}
       {screen === 'name' && (
         <NameScreen
           initial={name}

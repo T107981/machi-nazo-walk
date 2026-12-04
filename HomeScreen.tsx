@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import type { GameState, Story } from './types';
 import homeImg from './home.jpg';
+import menuImg from './menu.webp';
 import { NOTICES, HELP_ITEMS } from './home-data';
 import { track } from './analytics';
 import { BIO_MAX, ICONS, loadProfile, saveProfile } from './profile';
+import { POINT_TABLE, addPoints, getRankInfo } from './rank';
+import { loadMapSave } from './rifts';
 
 type Props = {
   story: Story;
@@ -17,6 +20,10 @@ type Props = {
   onDaily: () => void;
   onBigRift: () => void;
   onAR: () => void;
+  onMap: () => void;
+  onComm: () => void;
+  onBoard: () => void;
+  onCreator: () => void;
   dev: boolean;
   onDevClear: () => void;
   onDevWipe: () => void;
@@ -24,31 +31,40 @@ type Props = {
 
 type View =
   | 'home' | 'notice' | 'cards' | 'shop' | 'help' | 'settings' | 'profile'
-  | 'main' | 'sub' | 'multi' | 'friend' | 'items' | 'rift' | 'dev';
+  | 'menu' | 'main' | 'friend' | 'items' | 'rift' | 'dev';
 
 // ホーム画像（941×1672）の上に置くボタンの位置。[x, y, 幅, 高さ]（画像のピクセル）
 type Box = [number, number, number, number];
 const W = 941;
 const H = 1672;
 const BOX: Record<string, Box> = {
-  profile: [40, 32, 194, 210],
-  settings: [662, 54, 116, 72],
-  notice: [787, 54, 116, 72],
-  shop: [662, 136, 116, 72],
-  help: [787, 136, 116, 72],
-  main: [383, 947, 322, 322],
-  sub: [556, 876, 152, 152],
-  multi: [638, 948, 154, 150],
-  area: [670, 1050, 224, 224],
-  repair: [548, 1172, 224, 224],
-  rift: [64, 1140, 252, 252],
-  cards: [38, 1460, 207, 168],
-  items: [257, 1460, 207, 168],
-  friend: [477, 1460, 207, 168],
-  ryuka: [695, 1460, 207, 168],
+  profile: [38, 42, 196, 200],
+  menu: [836, 46, 80, 76],
+  main: [537, 922, 250, 250],
+  area: [388, 1070, 258, 260],
+  repair: [672, 1070, 258, 260],
+  map: [532, 1222, 252, 256],
+  rift: [0, 1125, 410, 547],
 };
-const DIAMOND = new Set(['main', 'sub', 'multi', 'area', 'repair']);
+const DIAMOND = new Set(['main', 'area', 'repair', 'map']);
 const ROUND = new Set(['profile', 'rift']);
+
+// メニュー画像（1024×1536）の中のボタン位置 [x, y, 幅, 高さ]
+const MW = 1024;
+const MH = 1536;
+const MENU: Array<{ k: string; label: string; box: Box }> = [
+  { k: 'cards', label: 'キーカード', box: [85, 22, 422, 250] },
+  { k: 'items', label: 'アイテム', box: [517, 22, 421, 250] },
+  { k: 'friend', label: 'フレンド', box: [85, 283, 422, 236] },
+  { k: 'ryuka', label: 'リュカ（AR）', box: [517, 283, 421, 236] },
+  { k: 'settings', label: '設定', box: [85, 530, 422, 223] },
+  { k: 'notice', label: 'お知らせ', box: [517, 530, 421, 223] },
+  { k: 'shop', label: 'ショップ', box: [85, 765, 422, 221] },
+  { k: 'help', label: 'ヘルプ', box: [517, 765, 421, 221] },
+  { k: 'comm', label: '通信', box: [85, 996, 422, 226] },
+  { k: 'board', label: '掲示板', box: [517, 996, 421, 226] },
+  { k: 'creator', label: '制作者モード', box: [85, 1235, 853, 252] },
+];
 
 function style(k: string): React.CSSProperties {
   const [x, y, w, h] = BOX[k];
@@ -61,13 +77,17 @@ function style(k: string): React.CSSProperties {
 }
 
 /** 補正者の端末のホーム。一枚絵の上に、ボタンを重ねています */
-export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codename, onEditName, onCommute, onDaily, onBigRift, onAR, dev, onDevClear, onDevWipe }: Props) {
+export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codename, onEditName, onCommute, onDaily, onBigRift, onAR, onMap, onComm, onBoard, onCreator, dev, onDevClear, onDevWipe }: Props) {
   const [view, setView] = useState<View>('home');
   const [asked, setAsked] = useState(false);
   const [profile, setProfile] = useState(loadProfile);
   const total = story.stages.length;
   const cleared = resume ? resume.stageIndex + (resume.solved ? 1 : 0) : 0;
   const hasCard = resume?.clearedAt != null;
+
+  if (hasCard) addPoints('main:ep1', 'main');
+  const rankInfo = getRankInfo();
+  const mapSave = loadMapSave();
 
   function open(next: View) {
     track('home_tile', { tile: next });
@@ -97,27 +117,47 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
           <span className="hh-prof-ico">{profile.icon}</span>
           <span className="hh-prof-name">{codename ?? '未登録'}</span>
         </span>
-        {go('settings', '設定', () => open('settings'))}
-        {go('notice', 'お知らせ', () => open('notice'))}
-        {go('shop', 'ショップ', () => open('shop'))}
-        {go('help', 'ヘルプ', () => open('help'))}
+        {go('menu', 'メニューを開く（三本線）', () => open('menu'))}
         {go('main', 'メインストーリー', () => open('main'))}
         <span className="hh-tag" style={{ ...style('main'), pointerEvents: 'none' }} aria-hidden="true">{mainTag}</span>
-        {go('sub', 'サブストーリー', () => open('sub'))}
-        {go('multi', 'マルチプレイ', () => open('multi'))}
         {go('area', '活動エリア', onCommute, !hasCard)}
         {go('repair', '修理屋', onDaily, !hasCard)}
+        {go('map', 'ゆがみマップ', () => { track('home_tile', { tile: 'map' }); onMap(); })}
         {go('rift', 'ゆがみ', () => open('rift'))}
-        {go('cards', 'キーカード', () => open('cards'))}
-        {go('items', 'アイテム', () => open('items'))}
-        {go('friend', 'フレンド', () => open('friend'))}
-        {go('ryuka', 'リュカ（AR）', () => { track('home_tile', { tile: 'ar' }); onAR(); })}
         {dev && (
           <button type="button" className="hh-dev" onClick={() => open('dev')}>DEV</button>
         )}
       </div>
 
-      {view !== 'home' && (
+      {view === 'menu' && (
+        <div className="hm-menu" role="dialog" aria-modal="true" aria-label="メニュー" onClick={() => setView('home')}>
+          <div className="hm-menu-img" style={{ aspectRatio: `${MW} / ${MH}` }} onClick={(e) => e.stopPropagation()}>
+            <img src={menuImg} alt="" />
+            {MENU.map((m) => {
+              const [x, y, w, h] = m.box;
+              const act: Record<string, () => void> = {
+                cards: () => open('cards'), items: () => open('items'), friend: () => open('friend'),
+                ryuka: () => { track('home_tile', { tile: 'ar' }); onAR(); },
+                settings: () => open('settings'), notice: () => open('notice'), shop: () => open('shop'), help: () => open('help'),
+                comm: onComm, board: onBoard, creator: onCreator,
+              };
+              return (
+                <button
+                  key={m.k}
+                  type="button"
+                  className="hh"
+                  aria-label={m.label}
+                  style={{ left: `${(x / MW) * 100}%`, top: `${(y / MH) * 100}%`, width: `${(w / MW) * 100}%`, height: `${(h / MH) * 100}%` }}
+                  onClick={act[m.k]}
+                />
+              );
+            })}
+          </div>
+          <button type="button" className="hm-menu-close" onClick={() => setView('home')}>閉じる ✕</button>
+        </div>
+      )}
+
+      {view !== 'home' && view !== 'menu' && (
         <div className="hm-sheet" role="dialog" aria-modal="true" onClick={() => setView('home')}>
           <section className="card hm-panel" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="link" onClick={() => setView('home')}>
@@ -152,23 +192,6 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
               </>
             )}
 
-            {view === 'sub' && (
-              <>
-                <h2>サブストーリー</h2>
-                <p className="muted small">「活動エリア」で途中下車すると読める、助けた人の想いの物語を、ここで読み返せるようにする予定です。</p>
-                <span className="badge">準備中</span>
-              </>
-            )}
-
-            {view === 'multi' && (
-              <>
-                <h2>マルチプレイ</h2>
-                <p className="small">2人でないと解けない謎に挑みます。いまは準備中です。</p>
-                <p className="muted small">片方にしか見えない「窓の型」と、もう片方にしか見えない「読む順番」を、声や文字で伝え合って解く、という形を考えています。</p>
-                <span className="badge">準備中</span>
-              </>
-            )}
-
             {view === 'friend' && (
               <>
                 <h2>フレンド</h2>
@@ -181,6 +204,7 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
             {view === 'items' && (
               <>
                 <h2>アイテム</h2>
+                <p className="small">預かりもの：{mapSave.items} 個 <span className="muted">（ゆがみマップの？ポイントで拾えます）</span></p>
                 {hasCard ? (
                   <ul className="hm-cards">
                     {story.stages.filter((s) => s.item).map((s) => (
@@ -216,6 +240,26 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
             {view === 'profile' && (
               <>
                 <h2>プロフィール</h2>
+                <div className="rank-box" aria-label="アジャスターランク">
+                  <span className="rank-badge">{rankInfo.rank.id}</span>
+                  <div className="rank-body">
+                    <p className="rank-name">アジャスターランク：{rankInfo.rank.name}</p>
+                    <div className="rank-bar" role="progressbar" aria-valuenow={Math.round(rankInfo.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+                      <span style={{ width: `${Math.round(rankInfo.progress * 100)}%` }} />
+                    </div>
+                    <p className="muted small">
+                      {rankInfo.total} pt{rankInfo.next ? `（次の「${rankInfo.next.name}」まであと ${rankInfo.next.min - rankInfo.total} pt）` : '（最高ランク）'}
+                    </p>
+                  </div>
+                </div>
+                <details className="rank-table">
+                  <summary>ポイントのためかた</summary>
+                  <ul className="small">
+                    {POINT_TABLE.map((r) => (
+                      <li key={r.tag}>{r.label}：+{r.pts} pt（{r.note}）　達成 {rankInfo.counts[r.tag]} 回</li>
+                    ))}
+                  </ul>
+                </details>
                 <p className="muted small">この端末の中だけに保存され、外には送られません。</p>
                 <p className="label">コードネーム</p>
                 <div className="actions">

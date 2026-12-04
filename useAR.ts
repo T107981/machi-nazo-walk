@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFollowOffset } from './useFollow';
 
 // 会話画面で使う「ARのオンオフ」。カメラ映像を背景にして、立ち絵を置いたように見せる疑似AR。
 // 映像は画面に表示するだけで、保存も送信もしません。
 
 const PREF_KEY = 'machi-nazo:ar-pref';
 const OK_KEY = 'machi-nazo:ar-ok';
-const FOV_DEG = 60;
 
 export function arPreferred(): boolean {
   try {
@@ -37,13 +37,6 @@ function setPref(on: boolean) {
   }
 }
 
-function angleDiff(a: number, b: number): number {
-  let d = a - b;
-  while (d > 180) d -= 360;
-  while (d < -180) d += 360;
-  return d;
-}
-
 export type ArState = {
   on: boolean;
   error: string;
@@ -57,16 +50,12 @@ export type ArState = {
 export function useCameraBg(): ArState {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const base = useRef<{ a: number; b: number } | null>(null);
   const [on, setOn] = useState(false);
   const [error, setError] = useState('');
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    base.current = null;
-    setOffset({ x: 0, y: 0 });
     setOn(false);
     setPref(false);
   }, []);
@@ -111,22 +100,8 @@ export function useCameraBg(): ArState {
     }
   }, [on]);
 
-  // 向きの変化 → ずれ
-  useEffect(() => {
-    if (!on) return;
-    function onOrient(e: DeviceOrientationEvent) {
-      if (e.alpha == null || e.beta == null) return;
-      if (!base.current) base.current = { a: e.alpha, b: e.beta };
-      const ppd = window.innerWidth / FOV_DEG;
-      const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-      setOffset({
-        x: clamp(angleDiff(e.alpha, base.current.a) * ppd, window.innerWidth * 0.9),
-        y: clamp((e.beta - base.current.b) * ppd, window.innerHeight * 0.9),
-      });
-    }
-    window.addEventListener('deviceorientation', onOrient);
-    return () => window.removeEventListener('deviceorientation', onOrient);
-  }, [on]);
+  // 向きの変化 → リュカがゆっくり追ってくる
+  const { offset } = useFollowOffset(on);
 
   // 画面を離れたら、カメラを止める（設定は残す）
   useEffect(

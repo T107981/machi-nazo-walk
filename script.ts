@@ -5,6 +5,8 @@ export type Speaker = 'mio' | 'ryuka' | 'unknown' | 'system' | null;
 export type Line = {
   speaker: Speaker;
   text: string;
+  /** 自作キャラなど、決まった名前以外で表示したいとき */
+  name?: string;
 };
 
 const PREFIX: Record<string, Speaker> = {

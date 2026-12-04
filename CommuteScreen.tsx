@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { DialogueScreen } from './DialogueScreen';
 import { toLines, type Line } from './script';
 import { isCorrect } from './normalize';
+import { SubPuzzleCard } from './PuzzleCard';
 import type { SubPuzzle } from './commute';
 import { track } from './analytics';
+import { addPoints } from './rank';
 import {
   buildToday,
   cleanStation,
@@ -81,6 +83,7 @@ export function CommuteScreen({ name, dev = false, onBack }: Props) {
           if (subStep >= 4) {
             update({ ...save, feelings: save.feelings + 1 });
             track('area_sub_clear', { story: subIdx + 1 });
+            addPoints(`sub:${todayKey()}`, 'sub');
             setPhase('done');
           } else {
             setSubStep(subStep + 1);
@@ -203,6 +206,7 @@ export function CommuteScreen({ name, dev = false, onBack }: Props) {
               const stamps = save.stamps + 1;
               update({ ...save, stamps, lastDone: today });
               track('area_clear', { stamps });
+                addPoints(`area:${todayKey()}`, 'area');
               if (save.route) setOffer(pickOfferStation(save.route));
               setSubIdx(pickSubStory());
               setPhase('offer');
@@ -372,53 +376,4 @@ function MissionView({ route, step, onNext }: { route: Route; step: number; onNe
 
 function fill_(p: SubPuzzle, fill: (t: string) => string): SubPuzzle {
   return { ...p, question: fill(p.question), hints: p.hints.map(fill) as SubPuzzle['hints'] };
-}
-
-/** 途中下車のサブストーリーの謎（「降りない」より、手ごたえのある謎） */
-function SubPuzzleCard({ label, puzzle, onSolved }: { label: string; puzzle: SubPuzzle; onSolved: () => void }) {
-  const [answer, setAnswer] = useState('');
-  const [wrong, setWrong] = useState(0);
-  const [hints, setHints] = useState(0);
-  const [ok, setOk] = useState(false);
-
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (answer.trim() === '') return;
-    if (isCorrect(answer, puzzle.answers)) setOk(true);
-    else setWrong((n) => n + 1);
-  }
-
-  return (
-    <section className="card puzzle">
-      <p className="eyebrow">{label}</p>
-      <h2 className="stage-title">{puzzle.title}</h2>
-      <p className="question multiline">{puzzle.question}</p>
-      {ok ? (
-        <div className="reveal" role="status">
-          <p className="correct">正解！</p>
-          <button type="button" className="btn primary" onClick={onSolved}>つづきへ</button>
-        </div>
-      ) : (
-        <>
-          <form onSubmit={handleSubmit} className="answer-form">
-            <label htmlFor="subans" className="label">こたえ</label>
-            <input id="subans" type="text" lang="ja" value={answer} onChange={(e) => setAnswer(e.target.value)}
-              autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-            <button type="submit" className="btn primary" disabled={answer.trim() === ''}>回答する</button>
-          </form>
-          {wrong > 0 && <p key={wrong} className="feedback wrong" role="status">おしい！ちがうみたい。もう一度考えてみよう。</p>}
-          {hints > 0 && (
-            <ul className="hints">
-              {puzzle.hints.slice(0, hints).map((h, i) => (
-                <li key={i}><span className="hint-no">ヒント{i + 1}</span>{h}</li>
-              ))}
-            </ul>
-          )}
-          <button type="button" className="btn secondary" onClick={() => setHints((n) => n + 1)} disabled={hints >= 3}>
-            {hints >= 3 ? 'ヒントはすべて表示しました' : `ヒントを見る（${hints}/3）`}
-          </button>
-        </>
-      )}
-    </section>
-  );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ryuka from './ryuka.webp';
 import { track } from './analytics';
+import { useFollowOffset } from './useFollow';
 
 type Props = { dev: boolean; onBack: () => void };
 
@@ -14,21 +15,12 @@ const LINES = [
   '今日の「あとで」は、もう片づけたか？',
 ];
 
-/** 画面の幅あたり、何度ぶんの向きの変化を、画面いっぱいに動かすか */
-const FOV_DEG = 60;
-
-function angleDiff(a: number, b: number): number {
-  let d = a - b;
-  while (d > 180) d -= 360;
-  while (d < -180) d += 360;
-  return d;
-}
 
 /**
  * リュカにARで会う（カメラ映像の上に、リュカを「その場に置いたように」見せる）。
  * 本物のAR（床の認識）ではなく、スマホの向きの変化に合わせて、リュカの位置をずらす疑似AR。
  *  ・画面をタップすると、その場所にリュカを置く
- *  ・スマホを左右・上下に向けると、リュカは置いた場所に残って見える
+ *  ・スマホを左右・上下に向けると、リュカは少し遅れて追いかけてきて、ゆっくり元の位置へ戻る
  * カメラ映像は、この画面の中で表示するだけで、保存も送信もしません。
  */
 export function ARScreen({ dev, onBack }: Props) {
@@ -36,11 +28,13 @@ export function ARScreen({ dev, onBack }: Props) {
   const streamRef = useRef<MediaStream | null>(null);
   const [cam, setCam] = useState<Cam>('idle');
   const [pos, setPos] = useState({ x: 0.5, y: 0.62 }); // 置いた位置（画面の割合）
-  const [offset, setOffset] = useState({ x: 0, y: 0 }); // 向きの変化によるずれ（px）
   const [line, setLine] = useState<number | null>(null);
-  const [sensor, setSensor] = useState<'unknown' | 'on' | 'off'>('unknown');
+  const [sensorDenied, setSensorDenied] = useState(false);
   const [flip, setFlip] = useState({ x: false, y: false });
-  const base = useRef<{ a: number; b: number } | null>(null);
+  // スマホの向きを変えると、リュカは少し遅れて追いかけ、ゆっくり中央へ戻ってくる
+  const { offset, sensor: sensorOn, reset } = useFollowOffset(cam === 'on', flip);
+
+  const sensor = sensorDenied ? 'off' : sensorOn;
   const flipRef = useRef(flip);
   flipRef.current = flip;
 
@@ -49,27 +43,6 @@ export function ARScreen({ dev, onBack }: Props) {
     streamRef.current = null;
   }
   useEffect(() => stop, []);
-
-  // スマホの向きの変化を、リュカのずれに変える
-  useEffect(() => {
-    if (cam !== 'on') return;
-    function onOrient(e: DeviceOrientationEvent) {
-      if (e.alpha == null || e.beta == null) return;
-      setSensor('on');
-      if (!base.current) base.current = { a: e.alpha, b: e.beta };
-      const ppd = window.innerWidth / FOV_DEG;
-      const dYaw = angleDiff(e.alpha, base.current.a);
-      const dPitch = e.beta - base.current.b;
-      const f = flipRef.current;
-      const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-      setOffset({
-        x: clamp((f.x ? -1 : 1) * dYaw * ppd, window.innerWidth * 0.9),
-        y: clamp((f.y ? -1 : 1) * dPitch * ppd, window.innerHeight * 0.9),
-      });
-    }
-    window.addEventListener('deviceorientation', onOrient);
-    return () => window.removeEventListener('deviceorientation', onOrient);
-  }, [cam]);
 
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -83,9 +56,9 @@ export function ARScreen({ dev, onBack }: Props) {
       if (typeof DOE?.requestPermission === 'function') {
         try {
           const r = await DOE.requestPermission();
-          if (r !== 'granted') setSensor('off');
+          if (r !== 'granted') setSensorDenied(true);
         } catch {
-          setSensor('off');
+          setSensorDenied(true);
         }
       }
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -111,8 +84,7 @@ export function ARScreen({ dev, onBack }: Props) {
   function place(e: React.MouseEvent<HTMLDivElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     setPos({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
-    base.current = null; // 置いた時点の向きを、あたらしい基準にする
-    setOffset({ x: 0, y: 0 });
+    reset(); // 置いた時点の向きを、あたらしい基準にする
   }
 
   if (cam !== 'on') {

@@ -72,7 +72,7 @@ export function DialogueScreen({ lines, history = [], onDone }: Props) {
   }
 
   if (!line) return null;
-  const name = speakerName(line.speaker);
+  const name = line.name ?? speakerName(line.speaker);
   const isTalk = line.speaker === 'mio' || line.speaker === 'ryuka' || line.speaker === 'unknown';
   // ここまでに読んだ会話（前の場面 + いまの場面の、いまの1つ前まで）
   const past = [...history, ...lines.slice(0, index)];
@@ -195,7 +195,7 @@ export function DialogueScreen({ lines, history = [], onDone }: Props) {
             {past.length === 0 && <li className="muted small">まだ会話はありません。</li>}
             {past.map((l, i) => (
               <li key={i} className={l.speaker === null ? 'narr' : ''}>
-                {speakerName(l.speaker) && <span className="log-name">{speakerName(l.speaker)}</span>}
+                {(l.name ?? speakerName(l.speaker)) && <span className="log-name">{l.name ?? speakerName(l.speaker)}</span>}
                 <span className="multiline">{l.text}</span>
               </li>
             ))}

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { DAILY_ITEMS, loadDailyDone, saveDailyDone, type DailyItem } from './daily';
 import { isCorrect } from './normalize';
 import { track } from './analytics';
+import { addPoints } from './rank';
 
 type Props = { onBack: () => void };
 
@@ -17,6 +18,7 @@ export function DailyScreen({ onBack }: Props) {
     setDone(next);
     saveDailyDone(next);
     track('daily_clear', { item: id });
+    addPoints(`repair:${id}`, 'repair');
   }
 
   return (
