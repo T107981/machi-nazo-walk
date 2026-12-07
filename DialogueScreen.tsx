@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { speakerName, type Line, type Speaker } from './script';
 import ryukaImg from './ryuka.webp';
+import { NeonLayer } from './NeonLayer';
 import { arConfirmed, arPreferred, rememberArConfirmed, useCameraBg } from './useAR';
 
 type Props = {
@@ -8,6 +9,8 @@ type Props = {
   /** これより前の会話（ログで見返せる） */
   history?: Line[];
   onDone: () => void;
+  /** ゆがみの中：ARをオンにすると、建物の輪郭にネオン線が出る */
+  neon?: boolean;
 };
 
 /**
@@ -44,7 +47,7 @@ function Portrait({ speaker }: { speaker: Exclude<Speaker, null | 'system'> }) {
   );
 }
 
-export function DialogueScreen({ lines, history = [], onDone }: Props) {
+export function DialogueScreen({ lines, history = [], onDone, neon = false }: Props) {
   const [index, setIndex] = useState(0);
   const [showLog, setShowLog] = useState(false);
   const [askAr, setAskAr] = useState(false);
@@ -90,6 +93,7 @@ export function DialogueScreen({ lines, history = [], onDone }: Props) {
         <>
           <video ref={ar.videoRef} className="dlg-video" playsInline muted autoPlay />
           <div className="dlg-video-shade" aria-hidden="true" />
+          {neon && <NeonLayer videoRef={ar.videoRef} />}
         </>
       )}
 

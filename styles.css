@@ -1772,3 +1772,30 @@ html { background: #050a22; }
 .mp.cp.next { border-color: #fff; background: rgba(255, 226, 160, .35); animation: cp-pulse 1.4s ease-in-out infinite; }
 .mp.cp.done { opacity: .4; }
 @keyframes cp-pulse { 50% { box-shadow: 0 0 24px rgba(255, 226, 160, 1); } }
+
+/* ゆがみの中：ネオンの輪郭 */
+.neon-layer { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; pointer-events: none; image-rendering: auto; filter: blur(0.6px) drop-shadow(0 0 4px #7ff) drop-shadow(0 0 10px #a6f); mix-blend-mode: screen; opacity: .95; }
+
+/* ===== 脱出ゲーム ===== */
+.escape-text { min-height: 7.5em; padding: 12px 14px; border: 1px solid rgba(255,226,160,.4); border-radius: 16px; background: rgba(8,15,48,.7); font-size: .92rem; line-height: 1.7; margin: 0; }
+.escape-objs { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.escape-obj { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid rgba(255,226,160,.45); border-radius: 14px; background: rgba(8,15,48,.7); color: inherit; font-size: .8rem; }
+.escape-obj.target { box-shadow: 0 0 12px rgba(255,214,128,.7); }
+.escape-ico { font-size: 1.6rem; }
+.escape-input { font-size: 1.4rem; letter-spacing: .3em; margin: 0 0 6px; min-height: 1.6em; color: #ffe2a0; }
+.escape-sym { font-size: 1.3rem; padding: 8px 18px; }
+.hm-menu-extra { border: 1px solid rgba(255,226,160,.5); background: rgba(8,15,48,.7); color: #ffe2a0; border-radius: 999px; padding: 6px 22px; font-size: .9rem; }
+.glossary { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.glossary dt { font-weight: 700; color: #ffe2a0; }
+.glossary dd { margin: 2px 0 0; font-size: .86rem; line-height: 1.6; }
+
+/* タイトルは画面ぴったり（どのスマホの大きさでも、はみ出さない） */
+.screen.title { position: fixed; inset: 0; margin: 0 auto; max-width: 430px; min-height: 0; height: 100dvh; padding: 0; }
+html, body { overflow-x: hidden; }
+@media (max-height: 600px) {
+  .screen.compact .notes { font-size: .72rem; line-height: 1.32; }
+  .screen.compact .rules-title { font-size: 1.15rem; }
+  .screen.compact .card { padding: 6px 10px; }
+  .screen.compact .eyebrow { display: none; }
+  .screen.compact .btn { padding-top: 8px; padding-bottom: 8px; font-size: .9rem; }
+}

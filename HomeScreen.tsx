@@ -7,6 +7,7 @@ import { track } from './analytics';
 import { BIO_MAX, ICONS, loadProfile, saveProfile } from './profile';
 import { POINT_TABLE, addPoints, getRankInfo } from './rank';
 import { loadMapSave } from './rifts';
+import { GLOSSARY } from './glossary';
 
 type Props = {
   story: Story;
@@ -31,7 +32,7 @@ type Props = {
 
 type View =
   | 'home' | 'notice' | 'cards' | 'shop' | 'help' | 'settings' | 'profile'
-  | 'menu' | 'main' | 'friend' | 'items' | 'rift' | 'dev';
+  | 'menu' | 'glossary' | 'main' | 'friend' | 'items' | 'rift' | 'dev';
 
 // ホーム画像（941×1672）の上に置くボタンの位置。[x, y, 幅, 高さ]（画像のピクセル）
 type Box = [number, number, number, number];
@@ -153,6 +154,7 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
               );
             })}
           </div>
+          <button type="button" className="hm-menu-extra" onClick={(e) => { e.stopPropagation(); open('glossary'); }}>用語集</button>
           <button type="button" className="hm-menu-close" onClick={() => setView('home')}>閉じる ✕</button>
         </div>
       )}
@@ -163,6 +165,20 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
             <button type="button" className="link" onClick={() => setView('home')}>
               ← ホームへ
             </button>
+
+            {view === 'glossary' && (
+              <>
+                <h2>用語集</h2>
+                <dl className="glossary">
+                  {GLOSSARY.map((t) => (
+                    <div key={t.word}>
+                      <dt>{t.word}</dt>
+                      <dd>{t.mean}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
 
             {view === 'main' && (
               <>

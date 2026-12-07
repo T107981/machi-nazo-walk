@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import ryuka from './ryuka.webp';
 import { track } from './analytics';
 import { useFollowOffset } from './useFollow';
+import { NeonLayer } from './NeonLayer';
 
 type Props = { dev: boolean; onBack: () => void };
 
@@ -31,6 +32,7 @@ export function ARScreen({ dev, onBack }: Props) {
   const [line, setLine] = useState<number | null>(null);
   const [sensorDenied, setSensorDenied] = useState(false);
   const [flip, setFlip] = useState({ x: false, y: false });
+  const [neon, setNeon] = useState(false);
   // スマホの向きを変えると、リュカは少し遅れて追いかけ、ゆっくり中央へ戻ってくる
   const { offset, sensor: sensorOn, reset } = useFollowOffset(cam === 'on', flip);
 
@@ -122,6 +124,7 @@ export function ARScreen({ dev, onBack }: Props) {
   return (
     <main className="ar" onClick={place} aria-label="AR表示。タップでリュカを置く">
       <video ref={videoRef} className="ar-video" playsInline muted autoPlay />
+      {neon && <NeonLayer videoRef={videoRef} />}
       <div
         className="ar-ryuka"
         style={{
@@ -158,6 +161,9 @@ export function ARScreen({ dev, onBack }: Props) {
       <div className="ar-top">
         <button type="button" className="dlg-btn" onClick={(e) => { e.stopPropagation(); stop(); setCam('idle'); }}>
           とじる
+        </button>
+        <button type="button" className={`dlg-btn ${neon ? 'on' : ''}`} aria-pressed={neon} onClick={(e) => { e.stopPropagation(); setNeon((v) => !v); }}>
+          ゆがみの景色 {neon ? 'ON' : 'OFF'}
         </button>
       </div>
       <p className="ar-hint">

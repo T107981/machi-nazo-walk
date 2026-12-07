@@ -29,6 +29,9 @@ type Walk = {
   p: MapPoint;
   line: LL[];
   cps: LL[];
+  /** 最後に向かう場所（短い＝入口に戻る／長い＝一本道の先の核） */
+  end: LL;
+  oneWay: boolean;
   /** 0〜2 = 何個目の地点に向かうか、3 = 核へ戻る */
   i: number;
   sub: 'intro' | 'go' | 'story' | 'puzzle' | 'got' | 'back' | 'outro';
@@ -194,13 +197,24 @@ export function MapScreen({ dev, onBack }: Props) {
     return { line: stops, snapped: stops, len, min: Math.round(len / WALK_M_PER_MIN), real: false, why: why.join(' / ') };
   }
 
-  /** 入口(ゆがみの核)から出て、3つの地点を回って、核へ戻る輪っか */
+  /** 短い＝入口から出て、3つの地点を回って、入口へ戻る輪っか／長い＝入口から、奥の核へ向かう一本道（どちらも半径150m以内） */
   function loopStops(p: MapPoint): LL[] {
-    const R = (kind === 'long' ? 125 : 65) / 111000; // 半径150m以内に収まる大きさ
+    const mLat = 1 / 111000;
+    const mLon = 1 / (111000 * Math.cos((p.lat * Math.PI) / 180));
+    if (kind === 'long') {
+      const ang = (seedOf(p.id) % 360) * (Math.PI / 180);
+      const D = 140;
+      const at = (f: number, side: number): LL => ({
+        lat: p.lat + (Math.sin(ang) * D * f + Math.cos(ang) * side) * mLat,
+        lon: p.lon + (Math.cos(ang) * D * f - Math.sin(ang) * side) * mLon,
+      });
+      return [p, at(0.25, 25), at(0.5, -25), at(0.75, 20), at(1, 0)];
+    }
+    const R = 65;
     const wps: LL[] = [];
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.8;
-      wps.push({ lat: p.lat + Math.sin(a) * R, lon: p.lon + (Math.cos(a) * R) / Math.cos((p.lat * Math.PI) / 180) });
+      wps.push({ lat: p.lat + Math.sin(a) * R * mLat, lon: p.lon + Math.cos(a) * R * mLon });
     }
     return [p, ...wps, p];
   }
@@ -208,7 +222,8 @@ export function MapScreen({ dev, onBack }: Props) {
   async function predictRoute(p: MapPoint) {
     setRoute(true);
     setRouteBusy(true);
-    const r = await fetchRoute([pos, ...loopStops(p).slice(1, 4), p]);
+    const st = loopStops(p);
+    const r = await fetchRoute([pos, ...st.slice(1)]);
     setRouteLine(r.line);
     setRouteStat({ len: r.len, min: r.min, real: r.real, why: r.why });
     setRouteBusy(false);
@@ -221,7 +236,7 @@ export function MapScreen({ dev, onBack }: Props) {
     setRoute(false);
     setRouteLine(null);
     setRouteStat(null);
-    setWalk({ p, line: r.line, cps: r.snapped.slice(1, 4), i: 0, sub: 'intro', real: r.real, len: r.len, min: r.min });
+    setWalk({ p, line: r.line, cps: r.snapped.slice(1, 4), end: r.snapped[4], oneWay: kind === 'long', i: 0, sub: 'intro', real: r.real, len: r.len, min: r.min });
     setPhase({ t: 'map' });
   }
 
@@ -314,12 +329,13 @@ export function MapScreen({ dev, onBack }: Props) {
     const kinds = ['rev', 'shift', 'seq'] as const;
     const step = phase.step;
     const next = () => setPhase({ t: 'deep', p, step: step + 1 });
-    if (step === 0) return <DialogueScreen key="d0" lines={toLines(RIFT_INTRO(p.name, p.feeling))} onDone={next} />;
-    if (step === 2 || step === 4) return <DialogueScreen key={`d${step}`} lines={toLines(RIFT_MID)} onDone={next} />;
+    if (step === 0) return <DialogueScreen key="d0" lines={toLines(RIFT_INTRO(p.name, p.feeling, p.world.name))} neon onDone={next} />;
+    if (step === 2 || step === 4) return <DialogueScreen key={`d${step}`} lines={toLines(RIFT_MID)} onDone={next} neon />;
     if (step === 6)
       return (
         <DialogueScreen
           key="d6"
+          neon
           lines={toLines(RIFT_OUTRO(p.name))}
           onDone={() => {
             addPoints(`deep:${p.id}`, 'deep');
@@ -345,20 +361,21 @@ export function MapScreen({ dev, onBack }: Props) {
     const seed = seedOf(w.p.id);
     const kinds = ['rev', 'shift', 'seq'] as const;
     const set = (patch: Partial<Walk>) => setWalk({ ...w, ...patch });
-    if (w.sub === 'intro') return <DialogueScreen key="wi" lines={toLines(WALK_INTRO(w.p.name))} onDone={() => set({ sub: 'go' })} />;
-    if (w.sub === 'story') return <DialogueScreen key={`ws${w.i}`} lines={toLines(WALK_CP[w.i])} onDone={() => set({ sub: 'puzzle' })} />;
+    if (w.sub === 'intro') return <DialogueScreen key="wi" lines={toLines(WALK_INTRO(w.p.name, w.p.world.name, w.oneWay))} onDone={() => set({ sub: 'go' })} neon />;
+    if (w.sub === 'story') return <DialogueScreen key={`ws${w.i}`} lines={toLines(WALK_CP[w.i])} onDone={() => set({ sub: 'puzzle' })} neon />;
     if (w.sub === 'puzzle')
       return (
         <main className="screen">
           <header className="play-header"><button type="button" className="link" onClick={() => set({ sub: 'go' })}>← 地図へ（あとで続ける）</button></header>
-          <SubPuzzleCard key={`wp${w.i}`} label={`${w.p.name}　地点 ${w.i + 1} / 3`} puzzle={makePuzzle(seed, kinds[w.i], w.i + 1)} onSolved={() => set({ sub: 'got' })} />
+          <SubPuzzleCard key={`wp${w.i}`} label={`${w.p.world.name}　第${w.i + 1}階層`} puzzle={makePuzzle(seed, kinds[w.i], w.i + 1)} onSolved={() => set({ sub: 'got' })} />
         </main>
       );
     if (w.sub === 'got')
-      return <DialogueScreen key={`wg${w.i}`} lines={toLines(WALK_GOT(w.i + 1) + (w.i === 2 ? '\n\n' + WALK_BACK : ''))} onDone={() => set({ i: w.i + 1, sub: 'go' })} />;
+      return <DialogueScreen key={`wg${w.i}`} lines={toLines(WALK_GOT(w.i + 1) + (w.i === 2 ? '\n\n' + WALK_BACK(w.oneWay) : ''))} onDone={() => set({ i: w.i + 1, sub: 'go' })} neon />;
     return (
       <DialogueScreen
         key="wo"
+        neon
         lines={toLines(WALK_OUTRO(w.p.name))}
         onDone={() => {
           addPoints(`deep:${w.p.id}`, 'deep');
@@ -420,6 +437,9 @@ export function MapScreen({ dev, onBack }: Props) {
           <svg className="map-svg" width={size.w} height={size.h}>
             <polyline points={walk.line.map((q) => `${toScreen(q).x},${toScreen(q).y}`).join(' ')} fill="none" stroke="#ffe2a0" strokeWidth="4" strokeDasharray="2 7" strokeLinecap="round" />
           </svg>
+        )}
+        {walk && walk.oneWay && (
+          <div className="mp rift" style={{ left: toScreen(walk.end).x, top: toScreen(walk.end).y, pointerEvents: 'none' }} aria-label="核">◆</div>
         )}
         {walk && walk.cps.map((c, i) => {
           const s = toScreen(c);
@@ -489,7 +509,7 @@ export function MapScreen({ dev, onBack }: Props) {
       )}
 
       {walk && walk.sub === 'go' && (() => {
-        const target = walk.i < 3 ? walk.cps[walk.i] : walk.p;
+        const target = walk.i < 3 ? walk.cps[walk.i] : walk.end;
         const d = Math.round(distanceM(pos, target));
         const near = noLimit || d <= (walk.i < 3 ? 40 : 60);
         return (
@@ -499,7 +519,7 @@ export function MapScreen({ dev, onBack }: Props) {
               {walk.real ? '地図の点線が、道に沿った予測ルートです。' : '道路データを取得できなかったため、点線は目安の直線です。'}
               全体 約{Math.round(walk.len)}m・歩いて約{walk.min}分
             </p>
-            <h2 className="stage-title">{walk.i < 3 ? `地点 ${walk.i + 1} / 3 へ` : '核（入口）へ戻る'}</h2>
+            <h2 className="stage-title">{walk.i < 3 ? `第${walk.i + 1}階層（地点 ${walk.i + 1} / 3）へ` : walk.oneWay ? 'この先の核へ向かう' : '核（入口）へ戻る'}</h2>
             <p className="small">{near ? 'ここに着いたよ！' : `あと約 ${d}m`}</p>
             <div className="actions">
               <button
@@ -521,6 +541,7 @@ export function MapScreen({ dev, onBack }: Props) {
         <section className="map-sheet" aria-label="ゆがみの情報">
           <p className="eyebrow">ゆがみ ／ 現在地から {dist(selected)}m</p>
           <h2 className="stage-title">{selected.name}</h2>
+          <p className="small">ゆがみの世界：{selected.world.icon} {selected.world.name}（全{selected.world.floors}階層）</p>
           <p className="muted small">{selected.feeling}</p>
 
           {phase.t === 'info' && (
@@ -553,8 +574,8 @@ export function MapScreen({ dev, onBack }: Props) {
                   <div><dt>移動予測範囲</dt><dd>半径 {info.radius}m以内</dd></div>
                 </dl>
                 <div className="board-chips" role="group" aria-label="ルートの長さ">
-                  <button type="button" className={`chip ${kind === 'short' ? 'on' : ''}`} aria-pressed={kind === 'short'} onClick={() => { setKind('short'); clearRoute(); }}>短めのルート（半径約65m）</button>
-                  <button type="button" className={`chip ${kind === 'long' ? 'on' : ''}`} aria-pressed={kind === 'long'} onClick={() => { setKind('long'); clearRoute(); }}>長めのルート（半径約125m）</button>
+                  <button type="button" className={`chip ${kind === 'short' ? 'on' : ''}`} aria-pressed={kind === 'short'} onClick={() => { setKind('short'); clearRoute(); }}>短めのルート（入口へ戻る・半径約65m）</button>
+                  <button type="button" className={`chip ${kind === 'long' ? 'on' : ''}`} aria-pressed={kind === 'long'} onClick={() => { setKind('long'); clearRoute(); }}>長めのルート（一本道・約140m先の核へ）</button>
                 </div>
                 {routeBusy && <p className="small" role="status">道に沿ったルートを調べています…</p>}
                 {route && routeStat && (
@@ -580,7 +601,7 @@ export function MapScreen({ dev, onBack }: Props) {
                     入る（その場で3問）
                   </button>
                   <button type="button" className="btn primary" disabled={!ok || routeBusy} onClick={() => void startWalk(selected)}>
-                    ルートを歩いて解く（1周・{kind === 'long' ? '長め' : '短め'}）
+                    ルートを歩いて解く（{kind === 'long' ? '長め・一本道' : '短め・一周'}）
                   </button>
                   <button type="button" className="btn ghost" onClick={() => { clearRoute(); setPhase({ t: 'info', p: selected }); }}>もどる</button>
                 </div>

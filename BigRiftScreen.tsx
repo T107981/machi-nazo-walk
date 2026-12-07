@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { track } from './analytics';
+import { EscapeScreen } from './EscapeScreen';
+import { TOWER } from './escape';
+import { addPoints } from './rank';
 
 type Props = { onBack: () => void };
 
@@ -12,6 +15,22 @@ type Status = 'idle' | 'asking' | 'ok' | 'denied' | 'unsupported' | 'error';
  */
 export function BigRiftScreen({ onBack }: Props) {
   const [status, setStatus] = useState<Status>('idle');
+  const [play, setPlay] = useState(false);
+  const [done, setDone] = useState(false);
+
+  if (play)
+    return (
+      <EscapeScreen
+        scene={TOWER}
+        onBack={() => setPlay(false)}
+        onClear={() => {
+          addPoints('big:tower', 'deep');
+          track('bigrift_clear', { id: TOWER.id });
+          setDone(true);
+          setPlay(false);
+        }}
+      />
+    );
 
   function check() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -35,7 +54,7 @@ export function BigRiftScreen({ onBack }: Props) {
       <p className="eyebrow">GREAT RIFT</p>
       <h1 className="rules-title">大きなゆがみに挑む</h1>
       <p className="story">
-        街のあちこちに、ふつうのゆがみとは桁ちがいの「大きなゆがみ」がある。そこへ行って、はじめて挑める。
+        街のあちこちに、ふつうのゆがみとは桁ちがいの「大きなゆがみ」がある。中は、きれいなファンタジーの世界。探して、拾って、使って、ウツロの仕掛けをほどいていく。
       </p>
 
       <section className="card">
@@ -65,13 +84,13 @@ export function BigRiftScreen({ onBack }: Props) {
         <p className="label">挑戦できる、大きなゆがみ</p>
         <ul className="reco">
           <li>
-            <span className="badge">COMING SOON</span>
-            <span className="reco-title">？？？</span>
-            <span className="muted small">場所は準備中です。</span>
+            <span className="badge">試作</span>
+            <span className="reco-title">🗼 星のオルゴール塔{done ? '（クリア済み）' : ''}</span>
+            <span className="muted small">本番では、決まった場所に行くと挑めます。いまは試作なので、場所の制限なしで遊べます。</span>
           </li>
         </ul>
-        <button type="button" className="btn primary" disabled>
-          挑む（指定の場所に行くと解放）
+        <button type="button" className="btn primary" onClick={() => { track('bigrift_start', { id: TOWER.id }); setPlay(true); }}>
+          ゆがみに入る（試作）
         </button>
       </section>
     </main>
