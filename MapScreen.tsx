@@ -5,7 +5,7 @@ import { SubPuzzleCard } from './PuzzleCard';
 import { toLines } from './script';
 import { distanceM, project, tileUrl, unproject, TILE } from './mapgeo';
 import {
-  RIFT_INTRO, RIFT_MID, RIFT_OUTRO, WALK_BACK, WALK_CP, WALK_GOT, WALK_INTRO, WALK_OUTRO, deepInfo, loadMapSave, makePuzzle, pointsInBounds, saveMapSave,
+  RIFT_INTRO, RIFT_MID, RIFT_OUTRO, WALK_BACK, WALK_CP, WALK_GOT, WALK_INTRO, WALK_OUTRO, deepInfo, loadMapSave, makePuzzle, pointsInBounds, riftKinds, saveMapSave,
   type MapPoint, type MapSave,
 } from './rifts';
 import { addPoints } from './rank';
@@ -67,8 +67,11 @@ export function MapScreen({ dev, onBack }: Props) {
   const [phase, setPhase] = useState<Phase>({ t: 'map' });
   const [msg, setMsg] = useState('');
   const [route, setRoute] = useState(false);
-  const [teleport, setTeleport] = useState(false);
-  const [noLimit, setNoLimit] = useState(false);
+  // 開発モードでは、最初から「テレポートON・距離制限なし」にする（地図をタップすると、リュカがそこへ移動する）
+  const [teleport, setTeleport] = useState(dev);
+  const [noLimit, setNoLimit] = useState(dev);
+  const tpRef = useRef(dev);
+  useEffect(() => { tpRef.current = teleport; }, [teleport]);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
 
   function commit(next: MapSave) {
@@ -96,6 +99,7 @@ export function MapScreen({ dev, onBack }: Props) {
     setGps('wait');
     let got = false;
     const onPos = (p: GeolocationPosition) => {
+      if (tpRef.current) return; // テレポート中は、実際の位置情報で上書きしない
       got = true;
       setGps('ok');
       setAcc(Math.round(p.coords.accuracy));
@@ -311,7 +315,7 @@ export function MapScreen({ dev, onBack }: Props) {
         <p className="muted small">ゆがみの表面を繕う</p>
         <SubPuzzleCard
           label={p.name}
-          puzzle={makePuzzle(seedOf(p.id), 'rev', 0)}
+          puzzle={makePuzzle(seedOf(p.id), 'rule', 0)}
           onSolved={() => {
             addPoints(`surface:${p.id}`, 'surface');
             if (save.cleared[p.id] !== 'd') commit({ ...save, cleared: { ...save.cleared, [p.id]: 's' } });
@@ -326,7 +330,7 @@ export function MapScreen({ dev, onBack }: Props) {
   if (phase.t === 'deep') {
     const p = phase.p;
     const seed = seedOf(p.id);
-    const kinds = ['rev', 'shift', 'seq'] as const;
+    const kinds = riftKinds(seed);
     const step = phase.step;
     const next = () => setPhase({ t: 'deep', p, step: step + 1 });
     if (step === 0) return <DialogueScreen key="d0" lines={toLines(RIFT_INTRO(p.name, p.feeling, p.world.name))} neon onDone={next} />;
@@ -359,7 +363,7 @@ export function MapScreen({ dev, onBack }: Props) {
   if (walk && walk.sub !== 'go') {
     const w = walk;
     const seed = seedOf(w.p.id);
-    const kinds = ['rev', 'shift', 'seq'] as const;
+    const kinds = riftKinds(seed);
     const set = (patch: Partial<Walk>) => setWalk({ ...w, ...patch });
     if (w.sub === 'intro') return <DialogueScreen key="wi" lines={toLines(WALK_INTRO(w.p.name, w.p.world.name, w.oneWay))} onDone={() => set({ sub: 'go' })} neon />;
     if (w.sub === 'story') return <DialogueScreen key={`ws${w.i}`} lines={toLines(WALK_CP[w.i])} onDone={() => set({ sub: 'puzzle' })} neon />;
@@ -500,7 +504,7 @@ export function MapScreen({ dev, onBack }: Props) {
       {dev && (
         <div className="map-dev">
           <button type="button" className={`dlg-btn ${teleport ? 'on' : ''}`} onClick={() => setTeleport((v) => !v)}>
-            テレポート{teleport ? 'ON（地図をタップ）' : 'OFF'}
+            テレポート{teleport ? 'ON（空いた所をタップ）' : 'OFF（実際の位置）'}
           </button>
           <button type="button" className={`dlg-btn ${noLimit ? 'on' : ''}`} onClick={() => setNoLimit((v) => !v)}>
             距離制限なし{noLimit ? 'ON' : 'OFF'}

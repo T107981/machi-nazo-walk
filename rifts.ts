@@ -2,6 +2,7 @@
 // 世界を約270mの格子に区切り、格子ごとに「同じ場所には、いつも同じものがある」ように決める（全員に同じ地図が見える）。
 // いまは仮の自動配置。本番では、決まった場所のデータ（作った場所）に差し替えられる。
 import type { SubPuzzle } from './commute';
+import { CULPRIT_PUZZLES, RULE_PUZZLES } from './puzzles2';
 
 export const CELL_DEG = 0.0025;
 
@@ -121,8 +122,10 @@ function shift(word: string, d: number): string {
     .join('');
 }
 
-export function makePuzzle(seed: number, kind: 'rev' | 'shift' | 'seq', n: number): SubPuzzle {
+export function makePuzzle(seed: number, kind: 'rev' | 'shift' | 'seq' | 'rule' | 'culprit', n: number): SubPuzzle {
   const r = (salt: number) => hash(seed, n, salt + 40);
+  if (kind === 'rule') return RULE_PUZZLES[Math.floor(r(11) * RULE_PUZZLES.length)];
+  if (kind === 'culprit') return CULPRIT_PUZZLES[Math.floor(r(12) * CULPRIT_PUZZLES.length)];
   const word = WORDS[Math.floor(r(1) * WORDS.length)];
   if (kind === 'rev') {
     return {
@@ -170,3 +173,9 @@ export const WALK_GOT = (n: number) => `《気持ちのかけらを1つ回収し
 export const WALK_BACK = (oneWay: boolean) => oneWay ? 'リュカ『3つ、拾えたな。この先に核がある。向かうぞ！』' : 'リュカ『3つ、拾えたな。核へ戻ろう。出口は、最初の場所だ。』';
 export const WALK_OUTRO = (name: string) =>
   `リュカ『……重なった。「${name}」が、もとの場所へ戻っていく。』\n\n《ゆがみの核を修復。奪われた気持ちが、持ち主のもとへ戻りました。》\n\nリュカ『おつかれ！　この道のりは、ちゃんと君の足跡になったぞ。』`;
+
+/** ゆがみの奥（3問）と、歩くルート（3地点）の謎の並び。「石碑のきまり → 犯人選び → 暗号」の順に、場所ごとに少し変わる */
+export function riftKinds(seed: number): Array<'rule' | 'culprit' | 'rev' | 'shift' | 'seq'> {
+  const last = (['rev', 'shift', 'seq'] as const)[Math.floor(hash(seed, 99, 5) * 3)];
+  return ['rule', 'culprit', last];
+}
