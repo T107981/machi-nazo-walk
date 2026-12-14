@@ -3,6 +3,9 @@ import { track } from './analytics';
 import { EscapeScreen } from './EscapeScreen';
 import { TOWER } from './escape';
 import { addPoints } from './rank';
+import { Windows45Screen } from './Windows45Screen';
+import { W45_FLOORS, W45_TITLE, W45_WALK_M } from './windows45';
+import { clearW45, hasNoHintClear, loadW45 } from './w45state';
 
 type Props = { onBack: () => void };
 
@@ -15,22 +18,27 @@ type Status = 'idle' | 'asking' | 'ok' | 'denied' | 'unsupported' | 'error';
  */
 export function BigRiftScreen({ onBack }: Props) {
   const [status, setStatus] = useState<Status>('idle');
-  const [play, setPlay] = useState(false);
+  const [play, setPlay] = useState<null | 'tower' | 'w45'>(null);
   const [done, setDone] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
-  if (play)
+  if (play === 'tower')
     return (
       <EscapeScreen
         scene={TOWER}
-        onBack={() => setPlay(false)}
+        onBack={() => setPlay(null)}
         onClear={() => {
           addPoints('big:tower', 'deep');
           track('bigrift_clear', { id: TOWER.id });
           setDone(true);
-          setPlay(false);
+          setPlay(null);
         }}
       />
     );
+  if (play === 'w45') return <Windows45Screen onExit={() => setPlay(null)} />;
+
+  const w45 = loadW45();
+  const w45Label = w45 ? W45_FLOORS[w45.floor].world.split('（')[0] : '';
 
   function check() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -89,9 +97,50 @@ export function BigRiftScreen({ onBack }: Props) {
             <span className="muted small">本番では、決まった場所に行くと挑めます。いまは試作なので、場所の制限なしで遊べます。</span>
           </li>
         </ul>
-        <button type="button" className="btn primary" onClick={() => { track('bigrift_start', { id: TOWER.id }); setPlay(true); }}>
+        <button type="button" className="btn primary" onClick={() => { track('bigrift_start', { id: TOWER.id }); setPlay('tower'); }}>
           ゆがみに入る（試作）
         </button>
+      </section>
+
+      <section className="card" aria-label={W45_TITLE}>
+        <p className="label">むずかしい、大きなゆがみ</p>
+        <ul className="reco">
+          <li>
+            <span className="badge">試作・むずかしい</span>
+            <span className="reco-title">🏚 {W45_TITLE}{w45?.stage === 'done' ? '（クリア済み）' : ''}</span>
+            <span className="muted small">
+              水たまりの底に沈んだ、団地。5階から1階へ、同じ部屋の5つの時代をおりていきます。謎解きに慣れた人向け（ヒントなしで60〜90分が想定。まだ測っていません）。階をおりるたびに、現実で{W45_WALK_M}mほど歩きます（試作では、歩かずにおりることもできます）。
+            </span>
+            {w45?.stage === 'done' && hasNoHintClear() && <span className="small" role="status">✨ ヒントなしクリア済み</span>}
+          </li>
+        </ul>
+        {!w45 && (
+          <button type="button" className="btn primary" onClick={() => { track('w45_open'); setPlay('w45'); }}>
+            ゆがみに入る（試作）
+          </button>
+        )}
+        {w45 && w45.stage !== 'done' && (
+          <>
+            <button type="button" className="btn primary" onClick={() => setPlay('w45')}>
+              {w45.stage === 'epilogue' ? 'ただいまを言う' : `つづきから（${w45Label}${w45.stage === 'stairs' ? 'の階段' : ''}）`}
+            </button>
+          </>
+        )}
+        {w45 && w45.stage === 'done' && (
+          <button type="button" className="btn secondary" onClick={() => setPlay('w45')}>
+            ただいまを、もう一度
+          </button>
+        )}
+        {w45 && !confirmReset && (
+          <button type="button" className="btn ghost" onClick={() => setConfirmReset(true)}>はじめから、やりなおす</button>
+        )}
+        {w45 && confirmReset && (
+          <div className="actions">
+            <p className="small" role="status">ここまでの進みが消えます。よろしいですか？</p>
+            <button type="button" className="btn secondary" onClick={() => { clearW45(); setConfirmReset(false); setPlay('w45'); }}>はい、はじめから</button>
+            <button type="button" className="btn ghost" onClick={() => setConfirmReset(false)}>やめる</button>
+          </div>
+        )}
       </section>
     </main>
   );

@@ -1,6 +1,19 @@
 // 脱出ゲーム方式の「大きなゆがみ」。探す・拾う・使う、で進む。謎は、ストーリーの流れの中にある。
 export type Flags = Record<string, boolean>;
 
+/** 画面の中で動かす、しかけの種類（EscapeWidgets.tsx で作る） */
+export type WidgetKind = 'strike' | 'net' | 'mirror' | 'shadow' | 'windows';
+export type WidgetDef = {
+  kind: WidgetKind;
+  /** 解けたときに立てるフラグ */
+  flag: string;
+  /** 解けたときの文章 */
+  ok: string;
+  /** これが立っていないと開けない */
+  need?: string;
+  needText?: string;
+};
+
 export type Obj = {
   id: string;
   icon: string;
@@ -11,6 +24,10 @@ export type Obj = {
   take?: { item: string; flag: string; text: string };
   /** 持ち物を使ったときの変化 */
   use?: Array<{ item: string; flag: string; text: string }>;
+  /** 触ると、一度だけ起きること（スイッチを押す、など） */
+  act?: { flag: string; text: string };
+  /** 画面の中で動かす、しかけ（展開図、重ね見、など） */
+  widget?: WidgetDef;
   /** 記号を順に押す仕掛け */
   code?: { options: string[]; answer: string; flag: string; ng: string; ok: string };
 };

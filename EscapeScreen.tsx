@@ -1,20 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DialogueScreen } from './DialogueScreen';
+import { WidgetPanel } from './EscapeWidgets';
 import { toLines } from './script';
 import type { EscapeScene, Flags } from './escape';
 
-type Props = { scene: EscapeScene; onClear: () => void; onBack: () => void };
+export type EscapeSave = { flags: Flags; bag: string[] };
+
+type Props = {
+  scene: EscapeScene;
+  onClear: () => void;
+  onBack: () => void;
+  /** 途中から再開するときの、進み具合 */
+  initial?: EscapeSave;
+  /** 進み具合が変わるたびに呼ばれる（保存用） */
+  onChange?: (s: EscapeSave) => void;
+  /** 最初の会話を飛ばす（再開のとき） */
+  skipIntro?: boolean;
+  /** ヒントを見たときに呼ばれる */
+  onHint?: (level: number) => void;
+};
 
 /** 脱出ゲーム型の画面：ものを調べる／拾う／持ち物を使う／しるしを押す */
-export function EscapeScreen({ scene, onClear, onBack }: Props) {
-  const [phase, setPhase] = useState<'intro' | 'play' | 'outro'>('intro');
-  const [flags, setFlags] = useState<Flags>({});
-  const [bag, setBag] = useState<string[]>([]);
+export function EscapeScreen({ scene, onClear, onBack, initial, onChange, skipIntro, onHint }: Props) {
+  const [phase, setPhase] = useState<'intro' | 'play' | 'outro'>(skipIntro ? 'play' : 'intro');
+  const [flags, setFlags] = useState<Flags>(initial?.flags ?? {});
+  const [bag, setBag] = useState<string[]>(initial?.bag ?? []);
   const [sel, setSel] = useState<string | null>(null);
-  const [text, setText] = useState('まわりを調べてみよう。');
+  const [text, setText] = useState(skipIntro ? 'つづきから。まわりを調べてみよう。' : 'まわりを調べてみよう。');
   const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [widgetFor, setWidgetFor] = useState<string | null>(null);
   const [input, setInput] = useState<string[]>([]);
   const [hintLv, setHintLv] = useState(-1);
+
+  useEffect(() => {
+    onChange?.({ flags, bag });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flags, bag]);
+
+  // 謎が解けたら、少し間をおいて、その階の終わりの会話へ
+  useEffect(() => {
+    if (phase !== 'play' || !flags[scene.clearFlag]) return;
+    const t = setTimeout(() => setPhase('outro'), 900);
+    return () => clearTimeout(t);
+  }, [phase, flags, scene.clearFlag]);
 
   if (phase === 'intro') return <DialogueScreen lines={toLines(scene.intro)} onDone={() => setPhase('play')} neon />;
   if (phase === 'outro') return <DialogueScreen lines={toLines(scene.outro)} onDone={onClear} neon />;
@@ -24,6 +52,7 @@ export function EscapeScreen({ scene, onClear, onBack }: Props) {
   function tapObject(id: string) {
     const o = scene.objects.find((x) => x.id === id)!;
     setCodeFor(null);
+    setWidgetFor(null);
     setInput([]);
     if (sel) {
       const u = o.use?.find((x) => x.item === sel);
@@ -43,8 +72,30 @@ export function EscapeScreen({ scene, onClear, onBack }: Props) {
       setHintLv(-1);
       return;
     }
+    if (o.act && !flags[o.act.flag]) {
+      setFlag(o.act.flag);
+      setText(o.act.text);
+      return;
+    }
+    if (o.widget && !flags[o.widget.flag]) {
+      if (o.widget.need && !flags[o.widget.need]) {
+        setText(o.widget.needText ?? '……いまは、まだ、できないみたいだ。');
+        return;
+      }
+      setText(o.look(flags));
+      setWidgetFor(o.id);
+      return;
+    }
     setText(o.look(flags));
     if (o.code && !flags[o.code.flag]) setCodeFor(o.id);
+  }
+
+  const wObj = widgetFor ? scene.objects.find((x) => x.id === widgetFor) : null;
+  function solveWidget() {
+    if (!wObj?.widget) return;
+    setFlag(wObj.widget.flag);
+    setText(wObj.widget.ok);
+    setWidgetFor(null);
   }
 
   const obj = codeFor ? scene.objects.find((x) => x.id === codeFor) : null;
@@ -58,7 +109,6 @@ export function EscapeScreen({ scene, onClear, onBack }: Props) {
       setText(obj.code.ok);
       setCodeFor(null);
       setInput([]);
-      setTimeout(() => setPhase('outro'), 900);
     } else {
       setText(obj.code.ng);
       setInput([]);
@@ -85,6 +135,8 @@ export function EscapeScreen({ scene, onClear, onBack }: Props) {
           </li>
         ))}
       </ul>
+
+      {wObj?.widget && <WidgetPanel key={wObj.id} def={wObj.widget} onSolve={solveWidget} />}
 
       {obj?.code && (
         <section className="card" aria-label="しるしを押す">
@@ -117,7 +169,7 @@ export function EscapeScreen({ scene, onClear, onBack }: Props) {
       </section>
 
       <div className="actions">
-        <button type="button" className="btn secondary" onClick={() => { const lv = Math.min(hintLv + 1, 2); setHintLv(lv); setText(`リュカ『${scene.hint(flags, lv)}』`); }}>
+        <button type="button" className="btn secondary" onClick={() => { const lv = Math.min(hintLv + 1, 2); setHintLv(lv); onHint?.(lv); setText(`リュカ『${scene.hint(flags, lv)}』`); }}>
           リュカにヒントをきく
         </button>
       </div>
