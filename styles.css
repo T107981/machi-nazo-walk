@@ -1895,3 +1895,9 @@ html, body { overflow-x: hidden; }
 .win.on0 { background: #ffd070; box-shadow: 0 0 10px rgba(255,208,112,.9); }
 .win.on1 { background: #7fe8ff; box-shadow: 0 0 10px rgba(127,232,255,.9); }
 @media (max-width: 380px) { .win { width: 23px; height: 23px; } .win-col, .win-building { gap: 3px; } }
+
+/* ヒント：画面の下に、いつも見える */
+.hint-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(8px + env(safe-area-inset-bottom)); width: min(calc(100% - 32px), 398px); z-index: 20; display: flex; flex-direction: column; gap: 6px; }
+.hint-spacer { height: 70px; flex: none; }
+.hint-msg { margin: 0; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,226,160,.7); background: rgba(8,15,48,.96); font-size: .9rem; line-height: 1.6; box-shadow: 0 0 14px rgba(255,214,128,.35); }
+.hint-btn { background: rgba(8,15,48,.96); }

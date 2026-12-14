@@ -154,6 +154,7 @@ function StairsScreen({ from, to, no, onDown, onBack }: { from: string; to: stri
       <h1 className="rules-title">踊り場</h1>
       <p className="story">階段をおりる。踊り場の壁に、数字が灯っている。</p>
       <p className="w45-no" aria-label={`踊り場の数字 ${no}`}>{no}</p>
+      <p className="muted small">リュカ『この数字、覚えておこうぜ。階数じゃ、ないよな。』</p>
       <section className="card">
         <p className="label">もっと沈むには</p>
         <p className="small">ゆがみの底へ沈むには、現実で、{W45_WALK_M}mほど歩きます。歩きはじめた場所から、{W45_WALK_M}mはなれると、階段をおりられます。</p>

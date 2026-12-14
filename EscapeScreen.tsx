@@ -31,11 +31,18 @@ export function EscapeScreen({ scene, onClear, onBack, initial, onChange, skipIn
   const [widgetFor, setWidgetFor] = useState<string | null>(null);
   const [input, setInput] = useState<string[]>([]);
   const [hintLv, setHintLv] = useState(-1);
+  const [hintMsg, setHintMsg] = useState<string | null>(null);
 
   useEffect(() => {
     onChange?.({ flags, bag });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flags, bag]);
+
+  // 進み具合が変わったら、ヒントは、やさしい段階からやり直す
+  useEffect(() => {
+    setHintLv(-1);
+    setHintMsg(null);
+  }, [flags]);
 
   // 謎が解けたら、少し間をおいて、その階の終わりの会話へ
   useEffect(() => {
@@ -54,6 +61,7 @@ export function EscapeScreen({ scene, onClear, onBack, initial, onChange, skipIn
     setCodeFor(null);
     setWidgetFor(null);
     setInput([]);
+    if (!flags[`seen_${id}`]) setFlag(`seen_${id}`);
     if (sel) {
       const u = o.use?.find((x) => x.item === sel);
       if (u && !flags[u.flag]) {
@@ -168,9 +176,25 @@ export function EscapeScreen({ scene, onClear, onBack, initial, onChange, skipIn
         )}
       </section>
 
-      <div className="actions">
-        <button type="button" className="btn secondary" onClick={() => { const lv = Math.min(hintLv + 1, 2); setHintLv(lv); onHint?.(lv); setText(`リュカ『${scene.hint(flags, lv)}』`); }}>
-          リュカにヒントをきく
+      <div className="hint-spacer" aria-hidden="true" />
+      <div className="hint-dock">
+        {hintMsg && (
+          <p className="hint-msg" role="status" aria-live="polite">
+            <span>{hintMsg}</span>
+            <button type="button" className="link" onClick={() => setHintMsg(null)} aria-label="ヒントを閉じる">×</button>
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn secondary hint-btn"
+          onClick={() => {
+            const lv = Math.min(hintLv + 1, 2);
+            setHintLv(lv);
+            onHint?.(lv);
+            setHintMsg(`リュカ『${scene.hint(flags, lv)}』`);
+          }}
+        >
+          💡 リュカにヒントをきく{hintLv >= 0 ? `（${hintLv + 1}/3）` : ''}
         </button>
       </div>
     </main>
