@@ -190,7 +190,10 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
                       <p className="hm-ep">{story.title}</p>
                     </div>
                     {resume?.clearedAt ? (
-                      <button type="button" className="btn secondary hm-ep-btn" onClick={onResume}>クリア済み</button>
+                      <div className="hm-ep-btns">
+                        <button type="button" className="btn secondary hm-ep-btn" onClick={onResume}>クリア済み</button>
+                        <button type="button" className="btn primary hm-ep-btn" onClick={onStartNew}>もう一度あそぶ</button>
+                      </div>
                     ) : resume ? (
                       <button type="button" className="btn primary hm-ep-btn" onClick={onResume}>つづきから（{cleared}/{total}）</button>
                     ) : (

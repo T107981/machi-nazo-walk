@@ -1901,3 +1901,5 @@ html, body { overflow-x: hidden; }
 .hint-spacer { height: 70px; flex: none; }
 .hint-msg { margin: 0; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,226,160,.7); background: rgba(8,15,48,.96); font-size: .9rem; line-height: 1.6; box-shadow: 0 0 14px rgba(255,214,128,.35); }
 .hint-btn { background: rgba(8,15,48,.96); }
+
+.hm-ep-btns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
