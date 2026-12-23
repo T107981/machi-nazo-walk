@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import portal from './rift-portal.webp';
 import { track } from './analytics';
+import { markMission } from './rank';
 import { bearingDeg } from './mapgeo';
 import { distanceM } from './mapgeo';
 
@@ -18,8 +19,9 @@ type Props = {
 
 /** この距離（m）以内に来たら、ゆがみの前に着いたことにする（GPSの誤差があるので、ぴったり0mにはならない） */
 export const AR_ARRIVE_M = 10;
-/** この距離（m）より遠いと、いちばん小さく見える */
-const FAR_M = 250;
+/** この距離（m）の圏内に入ると、ゆがみが見え始める（見え始めはいちばん小さい） */
+export const AR_SEE_M = 30;
+const FAR_M = AR_SEE_M;
 /** 画面の幅が、何度ぶんの向きか */
 const FOV = 60;
 
@@ -68,6 +70,11 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+
+  // デイリーミッション：ARでゆがみを探す
+  useEffect(() => {
+    if (cam === 'on' || dev) markMission('ar');
+  }, [cam, dev]);
 
   // 着いたら、ルート選択へ
   useEffect(() => {
@@ -154,7 +161,7 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
         </header>
         <p className="eyebrow">ゆがみ探し（AR）</p>
         <h1 className="rules-title">{name}を、探す</h1>
-        <p className="story">カメラ越しに、ゆがみのある方向を向いてみよう。遠いと小さく、近づくほど大きくなるよ。</p>
+        <p className="story">カメラ越しに、ゆがみのある方向を向いてみよう。30m以内に近づくと、ゆがみが見え始めるよ。近づくほど大きくなるよ。</p>
         <section className="card caution">
           <h2>使う前に</h2>
           <ul className="notes">
@@ -181,7 +188,7 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
   const ppd = size.w / FOV;
   const x = size.w / 2 + rel * ppd;
   const y = size.h * 0.5 + pitch * ppd * 0.8;
-  const visible = h !== null && Math.abs(rel) < FOV / 2 + 12;
+  const visible = h !== null && d <= AR_SEE_M && Math.abs(rel) < FOV / 2 + 12;
   const arrow = h === null ? '' : rel > 0 ? '▶' : '◀';
 
   return (
@@ -200,12 +207,18 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
         <button type="button" className="dlg-btn" onClick={() => { stop(); onBack(); }}>地図へ</button>
         <span className="dlg-btn" role="status" aria-live="polite">{name} ／ あと約{Math.max(0, Math.round(d))}m</span>
       </div>
-      {!visible && h !== null && (
+      {!visible && h !== null && d > AR_SEE_M && (
+        <p className="rift-dir" role="status">
+          <span className="rift-arrow" style={{ transform: `rotate(${rel}deg)` }} aria-hidden="true">↑</span>
+          ゆがみは、あと約{Math.round(d)}m。{AR_SEE_M}m以内に入ると見え始めるよ。矢印の方向へ。
+        </p>
+      )}
+      {!visible && h !== null && d <= AR_SEE_M && (
         <p className="rift-dir" role="status">{arrow} ゆがみは、{rel > 0 ? '右' : '左'}のほう（約{Math.round(Math.abs(rel))}°）</p>
       )}
       {h === null && <p className="rift-dir" role="status">向きのセンサーが使えないため、方向がわかりません。許可を確認してください。</p>}
       {d <= AR_ARRIVE_M && <p className="rift-arrive" role="status">ゆがみの前に着いた！ルートを選ぼう…</p>}
-      {d > AR_ARRIVE_M && <p className="ar-hint">ゆがみの方向を向くと、見えてくるよ。近づくほど、大きくなる。</p>}
+      {d > AR_ARRIVE_M && <p className="ar-hint">{d > AR_SEE_M ? `ゆがみの${AR_SEE_M}m圏内に入ると、見え始めます。` : 'ゆがみの方向を向くと見えるよ。近づくほど、大きくなる。'}</p>}
       {dev && (
         <div className="ar-dev rift-dev">
           <label className="dlg-btn">

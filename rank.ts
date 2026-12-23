@@ -1,7 +1,7 @@
 // アジャスターのランク。行動ごとにポイントがたまる（この端末の中だけに保存）。
 const KEY = 'machi-nazo:rank:v1';
 
-export type Tag = 'main' | 'area' | 'sub' | 'repair' | 'find' | 'surface' | 'deep';
+export type Tag = 'main' | 'area' | 'sub' | 'repair' | 'find' | 'surface' | 'deep' | 'mission';
 
 /** ポイントの表（プロフィールにも表示する） */
 export const POINT_TABLE: Array<{ tag: Tag; label: string; pts: number; note: string }> = [
@@ -40,12 +40,51 @@ export function addPoints(key: string, tag: Tag): boolean {
   if (log[key]) return false;
   const pts = POINT_TABLE.find((r) => r.tag === tag)?.pts ?? 0;
   log[key] = { p: pts, t: tag };
+  save(log);
+  // ゆがみを解決したら、デイリーミッション「ゆがみを1つ解決する」も達成
+  if (tag === 'surface' || tag === 'deep') markMission('solve');
+  return true;
+}
+
+function save(log: Log) {
   try {
     localStorage.setItem(KEY, JSON.stringify(log));
   } catch {
     // 保存できなくても続けられる
   }
+}
+
+/** デイリーミッション（毎日リセット）。達成すると、ランクのポイントが入る */
+export const MISSIONS = [
+  { id: 'login', label: 'ログインボーナス', note: 'この画面を開くだけ', pts: 2 },
+  { id: 'map', label: 'ゆがみマップを開く', note: 'ホームの左下から', pts: 3 },
+  { id: 'ar', label: 'ARでゆがみを探す', note: '近くのゆがみで「ARで探す」', pts: 4 },
+  { id: 'solve', label: 'ゆがみを1つ解決する', note: '表面を繕う／中へ入る／大きなゆがみ', pts: 8 },
+] as const;
+export type MissionId = (typeof MISSIONS)[number]['id'];
+
+/** 今日の日付（端末の時刻）。例：2026-12-23 */
+export function todayKey(d = new Date()): string {
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+
+/** ミッションを達成にして、ポイントを足す。今日すでに達成していれば何もしない。足したら true */
+export function markMission(id: MissionId): boolean {
+  const m = MISSIONS.find((x) => x.id === id);
+  if (!m) return false;
+  const log = load();
+  const key = `mission:${todayKey()}:${id}`;
+  if (log[key]) return false;
+  log[key] = { p: m.pts, t: 'mission' };
+  save(log);
   return true;
+}
+
+export function missionStatus(): Array<{ id: MissionId; done: boolean }> {
+  const log = load();
+  const day = todayKey();
+  return MISSIONS.map((m) => ({ id: m.id, done: !!log[`mission:${day}:${m.id}`] }));
 }
 
 export type RankInfo = {
@@ -59,7 +98,7 @@ export type RankInfo = {
 
 export function getRankInfo(): RankInfo {
   const log = load();
-  const counts: Record<Tag, number> = { main: 0, area: 0, sub: 0, repair: 0, find: 0, surface: 0, deep: 0 };
+  const counts: Record<Tag, number> = { main: 0, area: 0, sub: 0, repair: 0, find: 0, surface: 0, deep: 0, mission: 0 };
   let total = 0;
   for (const v of Object.values(log)) {
     total += v.p;

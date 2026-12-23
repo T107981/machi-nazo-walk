@@ -1,5 +1,6 @@
 import { ChaseScreen, chaseInProgress } from './ChaseScreen';
 import { RiftARScreen } from './RiftARScreen';
+import { BigRiftScreen } from './BigRiftScreen';
 import portalImg from './rift-portal.webp';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ryuka from './ryuka.webp';
@@ -11,10 +12,10 @@ import {
   RIFT_INTRO, RIFT_MID, RIFT_OUTRO, WALK_BACK, WALK_CP, WALK_GOT, WALK_INTRO, WALK_OUTRO, deepInfo, loadMapSave, makePuzzle, pointsInBounds, riftKinds, saveMapSave,
   type MapPoint, type MapSave,
 } from './rifts';
-import { addPoints } from './rank';
+import { addPoints, markMission } from './rank';
 import { track } from './analytics';
 
-type Props = { dev: boolean; onBack: () => void };
+type Props = { dev: boolean; bigOpen: boolean; onBack: () => void };
 type LL = { lat: number; lon: number };
 
 const DEFAULT_POS: LL = { lat: 34.6724, lon: 135.5012 }; // 位置情報が使えないときの見える場所（大阪・心斎橋）
@@ -47,6 +48,7 @@ type Walk = {
 type Phase =
   | { t: 'map' }
   | { t: 'chase' }
+  | { t: 'big' }
   | { t: 'riftar'; p: MapPoint }
   | { t: 'info'; p: MapPoint }
   | { t: 'deepinfo'; p: MapPoint }
@@ -54,7 +56,7 @@ type Phase =
   | { t: 'deep'; p: MapPoint; step: number };
 
 /** ゆがみマップ：現在地（リュカ）・ゆがみ・？ポイントを、実際の地図の上に表示する */
-export function MapScreen({ dev, onBack }: Props) {
+export function MapScreen({ dev, bigOpen, onBack }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 390, h: 600 });
   const [z, setZ] = useState(17);
@@ -78,6 +80,7 @@ export function MapScreen({ dev, onBack }: Props) {
   const [noLimit, setNoLimit] = useState(dev);
   const tpRef = useRef(dev);
   useEffect(() => { tpRef.current = teleport; }, [teleport]);
+  useEffect(() => { markMission('map'); }, []); // デイリーミッション：ゆがみマップを開く
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
 
   function commit(next: MapSave) {
@@ -313,6 +316,7 @@ export function MapScreen({ dev, onBack }: Props) {
   }
 
   // ---------- 遊ぶ画面 ----------
+  if (phase.t === 'big') return <BigRiftScreen onBack={() => setPhase({ t: 'map' })} />;
   if (phase.t === 'riftar') {
     const p = phase.p;
     return (
@@ -425,6 +429,14 @@ export function MapScreen({ dev, onBack }: Props) {
         <span className="map-title">ゆがみマップ</span>
         <span className="dlg-btn" aria-label="預かりもの">預かりもの {save.items}</span>
       </header>
+      <button
+        type="button"
+        className="big-btn"
+        disabled={!bigOpen}
+        onClick={() => { track('home_tile', { tile: 'bigrift' }); setPhase({ t: 'big' }); }}
+      >
+        🗺 長距離のゆがみ（大きなゆがみ）{bigOpen ? '' : '：第1話クリアで解放'}
+      </button>
       <button type="button" className="chase-btn" onClick={() => { track('chase_open'); setPhase({ t: 'chase' }); }}>
         🏃 どろぼうを追う『いまからでも』{chaseInProgress() ? '（つづき）' : '（試作）'}
       </button>

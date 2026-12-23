@@ -1930,3 +1930,17 @@ html, body { overflow-x: hidden; }
 .rift-near-btn{position:absolute;top:108px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:6px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid rgba(150,200,255,.8);background:rgba(8,15,48,.92);color:#cfe3ff;font-size:.8rem;font-weight:700;white-space:nowrap}
 .rift-near-btn img{width:20px;height:32px;object-fit:contain}
 .mp-portal{width:100%;height:100%;object-fit:contain;display:block;padding:4px}
+
+.big-btn{position:absolute;top:62px;left:50%;transform:translateX(-50%);z-index:30;padding:8px 14px;border-radius:999px;border:1px solid rgba(150,200,255,.8);background:rgba(8,15,48,.92);color:#cfe3ff;font-size:.82rem;font-weight:700;white-space:nowrap}
+.big-btn:disabled{opacity:.55}
+.chase-btn{top:98px}
+.rift-near-btn{top:134px}
+.rift-arrow{display:inline-block;margin-right:6px;font-size:1.3rem;line-height:1}
+.dm{display:flex;align-items:center;gap:10px}
+.dm-mark{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1px solid #ffe2a0;color:#ffe2a0;flex:none}
+.dm.done .dm-mark{background:#ffe2a0;color:#0b1233}
+.dm-body{display:flex;flex-direction:column;flex:1}
+.dm-pt{font-weight:700;color:#ffe2a0;white-space:nowrap}
+.dm.done{opacity:.7}
+.hh-tag { padding-bottom: 17%; }
+.hh.dia { align-items: flex-end; justify-content: center; display: flex; padding-bottom: 17%; box-sizing: border-box; }

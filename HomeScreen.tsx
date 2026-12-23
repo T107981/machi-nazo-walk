@@ -5,7 +5,7 @@ import menuImg from './menu.webp';
 import { NOTICES, HELP_ITEMS } from './home-data';
 import { track } from './analytics';
 import { BIO_MAX, ICONS, loadProfile, saveProfile } from './profile';
-import { POINT_TABLE, addPoints, getRankInfo } from './rank';
+import { MISSIONS, POINT_TABLE, addPoints, getRankInfo, markMission, missionStatus } from './rank';
 import { loadMapSave } from './rifts';
 import { GLOSSARY } from './glossary';
 
@@ -19,7 +19,6 @@ type Props = {
   onEditName: () => void;
   onCommute: () => void;
   onDaily: () => void;
-  onBigRift: () => void;
   onAR: () => void;
   onMap: () => void;
   onComm: () => void;
@@ -32,7 +31,7 @@ type Props = {
 
 type View =
   | 'home' | 'notice' | 'cards' | 'shop' | 'help' | 'settings' | 'profile'
-  | 'menu' | 'glossary' | 'main' | 'friend' | 'items' | 'rift' | 'dev';
+  | 'menu' | 'glossary' | 'main' | 'friend' | 'items' | 'daily' | 'dev';
 
 // ホーム画像（941×1672）の上に置くボタンの位置。[x, y, 幅, 高さ]（画像のピクセル）
 type Box = [number, number, number, number];
@@ -40,15 +39,15 @@ const W = 941;
 const H = 1672;
 const BOX: Record<string, Box> = {
   profile: [38, 42, 196, 200],
+  daily: [30, 254, 152, 66],
   menu: [836, 46, 80, 76],
-  main: [537, 922, 250, 250],
-  area: [388, 1070, 258, 260],
-  repair: [672, 1070, 258, 260],
-  map: [532, 1222, 252, 256],
-  rift: [0, 1125, 410, 547],
+  main: [612, 826, 306, 304],
+  area: [456, 1025, 304, 305],
+  repair: [608, 1218, 310, 308],
+  map: [0, 1125, 410, 547],
 };
 const DIAMOND = new Set(['main', 'area', 'repair', 'map']);
-const ROUND = new Set(['profile', 'rift']);
+const ROUND = new Set(['profile', 'map']);
 
 // メニュー画像（1024×1536）の中のボタン位置 [x, y, 幅, 高さ]
 const MW = 1024;
@@ -78,7 +77,7 @@ function style(k: string): React.CSSProperties {
 }
 
 /** 補正者の端末のホーム。一枚絵の上に、ボタンを重ねています */
-export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codename, onEditName, onCommute, onDaily, onBigRift, onAR, onMap, onComm, onBoard, onCreator, dev, onDevClear, onDevWipe }: Props) {
+export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codename, onEditName, onCommute, onDaily, onAR, onMap, onComm, onBoard, onCreator, dev, onDevClear, onDevWipe }: Props) {
   const [view, setView] = useState<View>('home');
   const [asked, setAsked] = useState(false);
   const [profile, setProfile] = useState(loadProfile);
@@ -92,6 +91,7 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
 
   function open(next: View) {
     track('home_tile', { tile: next });
+    if (next === 'daily') markMission('login'); // 開くだけでOK（ログインボーナス）
     setView(next);
   }
   function go(k: string, label: string, onClick: () => void, locked = false) {
@@ -124,7 +124,7 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
         {go('area', '活動エリア', onCommute, !hasCard)}
         {go('repair', '修理屋', onDaily, !hasCard)}
         {go('map', 'ゆがみマップ', () => { track('home_tile', { tile: 'map' }); onMap(); })}
-        {go('rift', 'ゆがみ', () => open('rift'))}
+        {go('daily', 'デイリーミッション', () => open('daily'))}
         {dev && (
           <button type="button" className="hh-dev" onClick={() => open('dev')}>DEV</button>
         )}
@@ -239,22 +239,30 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
               </>
             )}
 
-            {view === 'rift' && (
-              <>
-                <h2>ゆがみ</h2>
-                <p className="muted small">「いま検知されているゆがみ」の地図は、準備中です。決まった場所へ行って挑む「大きなゆがみ」は、いまも試せます。</p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!hasCard}
-                    onClick={() => { track('home_tile', { tile: 'bigrift' }); onBigRift(); }}
-                  >
-                    {hasCard ? '大きなゆがみに挑む' : '第1話クリアで解放'}
-                  </button>
-                </div>
-              </>
-            )}
+            {view === 'daily' && (() => {
+              const st = missionStatus();
+              const info = getRankInfo();
+              const doneN = st.filter((x) => x.done).length;
+              return (
+                <>
+                  <h2>デイリーミッション</h2>
+                  <p className="muted small">毎日、朝0時にリセットされます。達成すると、アジャスターランクのポイントが入ります。（今日 {doneN}／{MISSIONS.length}）</p>
+                  <ul className="hm-list daily-list">
+                    {MISSIONS.map((m, i) => (
+                      <li key={m.id} className={st[i].done ? 'dm done' : 'dm'}>
+                        <span className="dm-mark" aria-hidden="true">{st[i].done ? '✓' : '○'}</span>
+                        <span className="dm-body">
+                          <span className="hm-li-title">{m.label}</span>
+                          <span className="muted small">{m.note}</span>
+                        </span>
+                        <span className="dm-pt">{st[i].done ? '達成' : `+${m.pts} pt`}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="small">いまのランク：{info.rank.id}（{info.rank.name}）／ {info.total} pt</p>
+                </>
+              );
+            })()}
 
             {view === 'profile' && (
               <>

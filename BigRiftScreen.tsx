@@ -63,7 +63,7 @@ export function BigRiftScreen({ onBack }: Props) {
   return (
     <main className="screen bigrift">
       <header className="play-header">
-        <button type="button" className="link" onClick={onBack}>← ホームへ</button>
+        <button type="button" className="link" onClick={onBack}>← ゆがみマップへ</button>
       </header>
       <p className="eyebrow">GREAT RIFT</p>
       <h1 className="rules-title">大きなゆがみに挑む</h1>
