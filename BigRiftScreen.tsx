@@ -3,6 +3,9 @@ import { track } from './analytics';
 import { EscapeScreen } from './EscapeScreen';
 import { TOWER } from './escape';
 import { addPoints } from './rank';
+import { ScenarioScreen } from './ScenarioScreen';
+import { SCENARIOS, type Scenario } from './scenarios';
+import { clearScen, loadScen } from './scenstate';
 import { Windows45Screen } from './Windows45Screen';
 import { W45_FLOORS, W45_TITLE, W45_WALK_M } from './windows45';
 import { clearW45, hasNoHintClear, loadW45 } from './w45state';
@@ -18,7 +21,8 @@ type Status = 'idle' | 'asking' | 'ok' | 'denied' | 'unsupported' | 'error';
  */
 export function BigRiftScreen({ onBack }: Props) {
   const [status, setStatus] = useState<Status>('idle');
-  const [play, setPlay] = useState<null | 'tower' | 'w45'>(null);
+  const [play, setPlay] = useState<null | 'tower' | 'w45' | string>(null);
+  const [, bump] = useState(0);
   const [done, setDone] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -36,6 +40,8 @@ export function BigRiftScreen({ onBack }: Props) {
       />
     );
   if (play === 'w45') return <Windows45Screen onExit={() => setPlay(null)} />;
+  const scPlaying = SCENARIOS.find((x) => x.id === play);
+  if (scPlaying) return <ScenarioScreen sc={scPlaying} onExit={() => setPlay(null)} />;
 
   const w45 = loadW45();
   const w45Label = w45 ? W45_FLOORS[w45.floor].world.split('（')[0] : '';
@@ -142,6 +148,35 @@ export function BigRiftScreen({ onBack }: Props) {
           </div>
         )}
       </section>
+      {SCENARIOS.map((sc: Scenario) => {
+        const ss = loadScen(sc.id, sc.scenes.length);
+        const finished = ss !== null && ss.stage !== 'play';
+        return (
+          <section className="card" key={sc.id} aria-label={sc.title}>
+            <p className="label">{sc.badge.includes('むずかしい') ? 'むずかしい、大きなゆがみ' : '大きなゆがみ（30分ほど）'}</p>
+            <ul className="reco">
+              <li>
+                <span className="badge">{sc.badge}</span>
+                <span className="reco-title">{sc.icon} {sc.title}{finished ? '（クリア済み）' : ''}</span>
+                <span className="muted small">{sc.blurb}</span>
+              </li>
+            </ul>
+            {!ss && (
+              <button type="button" className="btn primary" onClick={() => { track('scn_open', { id: sc.id }); setPlay(sc.id); }}>ゆがみに入る（試作）</button>
+            )}
+            {ss && !finished && (
+              <button type="button" className="btn primary" onClick={() => setPlay(sc.id)}>つづきから（部屋{ss.room + 1}／{sc.scenes.length}）</button>
+            )}
+            {finished && (
+              <button type="button" className="btn secondary" onClick={() => { clearScen(sc.id); bump((v) => v + 1); setPlay(sc.id); }}>もう一度あそぶ</button>
+            )}
+            {ss && !finished && (
+              <button type="button" className="btn ghost" onClick={() => { clearScen(sc.id); bump((v) => v + 1); }}>はじめから、やりなおす</button>
+            )}
+          </section>
+        );
+      })}
+
     </main>
   );
 }

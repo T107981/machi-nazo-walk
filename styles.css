@@ -1903,3 +1903,30 @@ html, body { overflow-x: hidden; }
 .hint-btn { background: rgba(8,15,48,.96); }
 
 .hm-ep-btns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+
+.chat-panes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.chat-pane{border:1px solid rgba(255,226,160,.3);border-radius:12px;padding:6px;background:rgba(8,15,48,.6);display:flex;flex-direction:column;gap:5px}
+.chat-title{margin:0;font-size:.72rem;color:#b9c0e4;text-align:center}
+.chat-msg{margin:0;padding:5px 8px;border-radius:10px;font-size:.74rem;line-height:1.45;max-width:90%;background:rgba(255,255,255,.14)}
+.chat-msg.l{align-self:flex-start}
+.chat-msg.r{align-self:flex-end;background:rgba(255,226,160,.28)}
+.gchoice{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.gchoice-btn{text-align:left;white-space:normal}
+.gchoice-btn.ng{outline:1px solid #ff9a9a}
+.ov-grid{display:grid;gap:0;background:#f2efe6;border-radius:8px;padding:4px;margin:6px 0;aspect-ratio:44/16}
+.ov-cell{display:block;aspect-ratio:1}
+
+.chase-btn{position:absolute;top:62px;left:50%;transform:translateX(-50%);z-index:30;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,226,160,.6);background:rgba(8,15,48,.92);color:#ffe2a0;font-size:.82rem;font-weight:700;white-space:nowrap}
+.chase-map{width:100%;max-width:320px;display:block;margin:6px auto;background:rgba(8,15,48,.7);border-radius:12px}
+
+.rift-portal{position:absolute;z-index:2;pointer-events:none;object-fit:contain;filter:drop-shadow(0 0 18px rgba(120,170,255,.8));animation:rift-pulse 3.2s ease-in-out infinite}
+@keyframes rift-pulse{0%,100%{filter:drop-shadow(0 0 14px rgba(120,170,255,.7))}50%{filter:drop-shadow(0 0 28px rgba(150,200,255,1))}}
+.ar-fake{background:linear-gradient(#10204a,#2a3a6a 60%,#1a2440)}
+.rift-dir,.rift-arrive{position:absolute;z-index:4;left:50%;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:999px;background:rgba(8,15,48,.85);color:#ffe2a0;font-size:.9rem;font-weight:700;max-width:88%;text-align:center}
+.rift-dir{top:50%}
+.rift-arrive{top:22%;font-size:1.05rem}
+.rift-dev{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.rift-dev input{width:100%}
+.rift-near-btn{position:absolute;top:108px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:6px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid rgba(150,200,255,.8);background:rgba(8,15,48,.92);color:#cfe3ff;font-size:.8rem;font-weight:700;white-space:nowrap}
+.rift-near-btn img{width:20px;height:32px;object-fit:contain}
+.mp-portal{width:100%;height:100%;object-fit:contain;display:block;padding:4px}

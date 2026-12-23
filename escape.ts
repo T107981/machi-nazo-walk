@@ -2,7 +2,26 @@
 export type Flags = Record<string, boolean>;
 
 /** 画面の中で動かす、しかけの種類（EscapeWidgets.tsx で作る） */
-export type WidgetKind = 'strike' | 'net' | 'mirror' | 'shadow' | 'windows';
+export type WidgetKind = 'strike' | 'net' | 'mirror' | 'shadow' | 'windows' | 'answer' | 'choice' | 'order' | 'chat' | 'overlay';
+
+/** 汎用のしかけの設定（『朝の赤ペン』『となりの机』で使う） */
+export type WidgetCfg = {
+  prompt?: string;
+  /** answer / overlay：こたえ（ひらがな） */
+  answers?: string[];
+  /** choice / chat：えらぶ */
+  options?: Array<{ text: string; color?: string; opacity?: number }>;
+  correct?: number;
+  /** order：順にタップ */
+  items?: Array<{ id: string; label: string }>;
+  order?: string[];
+  ng?: string;
+  /** chat：2つの画面 */
+  panes?: Array<{ title: string; msgs: Array<{ side: 'l' | 'r'; text: string }> }>;
+  /** overlay：重ね見 */
+  word?: string;
+  decoy?: string;
+};
 export type WidgetDef = {
   kind: WidgetKind;
   /** 解けたときに立てるフラグ */
@@ -12,6 +31,7 @@ export type WidgetDef = {
   /** これが立っていないと開けない */
   need?: string;
   needText?: string;
+  cfg?: WidgetCfg;
 };
 
 export type Obj = {

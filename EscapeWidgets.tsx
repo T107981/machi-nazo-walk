@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isCorrect } from './normalize';
-import type { WidgetDef } from './escape';
+import type { WidgetCfg, WidgetDef } from './escape';
 import {
   DIRS,
   MIRROR_ANSWER,
@@ -35,13 +35,22 @@ export function WidgetPanel({ def, onSolve }: { def: WidgetDef; onSolve: () => v
       return <ShadowWidget onSolve={onSolve} />;
     case 'windows':
       return <WindowsWidget onSolve={onSolve} />;
+    case 'answer':
+      return <GAnswer cfg={def.cfg ?? {}} onSolve={onSolve} />;
+    case 'choice':
+    case 'chat':
+      return <GChoice cfg={def.cfg ?? {}} onSolve={onSolve} />;
+    case 'order':
+      return <GOrder cfg={def.cfg ?? {}} onSolve={onSolve} />;
+    case 'overlay':
+      return <GOverlay cfg={def.cfg ?? {}} onSolve={onSolve} />;
     default:
       return null;
   }
 }
 
 /** こたえを書いて送る欄 */
-function AnswerBox({ answers, onOk, label }: { answers: string[]; onOk: () => void; label: string }) {
+export function AnswerBox({ answers, onOk, label }: { answers: string[]; onOk: () => void; label: string }) {
   const [v, setV] = useState('');
   const [ng, setNg] = useState(false);
   function submit(e: FormEvent) {
@@ -361,6 +370,187 @@ function WindowsWidget({ onSolve }: { onSolve: () => void }) {
       </div>
       <p className="w45-rest" role="status" aria-live="polite">{msg}</p>
       <button type="button" className="btn ghost" onClick={() => { setLit([]); setMsg('シールを、ぜんぶはがした。'); }}>シールを、ぜんぶはがす</button>
+    </section>
+  );
+}
+
+
+/* ───────────── 汎用のしかけ ───────────── */
+function GAnswer({ cfg, onSolve }: { cfg: WidgetCfg; onSolve: () => void }) {
+  return (
+    <section className="card w45" aria-label="こたえを書く">
+      {cfg.prompt && <p className="small multiline">{cfg.prompt}</p>}
+      <AnswerBox answers={cfg.answers ?? []} onOk={onSolve} label="こたえ" />
+    </section>
+  );
+}
+
+/** えらぶ（chat のときは、2つの画面を並べて見せる） */
+function GChoice({ cfg, onSolve }: { cfg: WidgetCfg; onSolve: () => void }) {
+  const [ng, setNg] = useState<number | null>(null);
+  return (
+    <section className="card w45" aria-label="えらぶ">
+      {cfg.panes && (
+        <div className="chat-panes">
+          {cfg.panes.map((pn) => (
+            <div key={pn.title} className="chat-pane">
+              <p className="chat-title">{pn.title}</p>
+              {pn.msgs.map((m, i) => (
+                <p key={i} className={`chat-msg ${m.side}`}>{m.text}</p>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {cfg.prompt && <p className="small multiline">{cfg.prompt}</p>}
+      <div className="gchoice">
+        {(cfg.options ?? []).map((o, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`chip gchoice-btn ${ng === i ? 'ng' : ''}`}
+            style={{ color: o.color, opacity: o.opacity }}
+            onClick={() => (i === cfg.correct ? onSolve() : setNg(i))}
+          >
+            {o.text}
+          </button>
+        ))}
+      </div>
+      {ng !== null && <p className="feedback wrong" role="status">{cfg.ng ?? '……ちがうみたいだ。'}</p>}
+    </section>
+  );
+}
+
+/** 順にタップして並べる */
+function GOrder({ cfg, onSolve }: { cfg: WidgetCfg; onSolve: () => void }) {
+  const items = cfg.items ?? [];
+  const [picked, setPicked] = useState<string[]>([]);
+  const [ng, setNg] = useState(false);
+  function tap(id: string) {
+    if (picked.includes(id)) return;
+    const next = [...picked, id];
+    if (next.length < items.length) {
+      setPicked(next);
+      setNg(false);
+      return;
+    }
+    if (next.join('|') === (cfg.order ?? []).join('|')) onSolve();
+    else {
+      setNg(true);
+      setPicked([]);
+    }
+  }
+  return (
+    <section className="card w45" aria-label="並べる">
+      {cfg.prompt && <p className="small multiline">{cfg.prompt}</p>}
+      <p className="escape-input" aria-live="polite">
+        {picked.map((id) => items.find((x) => x.id === id)?.label).join(' → ') || '　'}
+      </p>
+      <div className="board-chips">
+        {items.map((it) => (
+          <button key={it.id} type="button" className={`chip ${picked.includes(it.id) ? 'on' : ''}`} disabled={picked.includes(it.id)} onClick={() => tap(it.id)}>
+            {it.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="btn ghost" onClick={() => { setPicked([]); setNg(false); }}>やりなおす</button>
+      {ng && <p className="feedback wrong" role="status">{cfg.ng ?? '……順番が、ちがうみたいだ。'}</p>}
+    </section>
+  );
+}
+
+/* 重ね見：3枚のクリアファイル。3枚とも重なったところだけが黒くなる */
+const OV_W = 44;
+const OV_H = 16;
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function textCells(word: string): Set<number> {
+  const out = new Set<number>();
+  if (typeof document === 'undefined') return out;
+  const c = document.createElement('canvas');
+  const w = OV_W * 4;
+  const h = OV_H * 4;
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return out;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#000';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = h * 0.95;
+  g.font = `bold ${size}px sans-serif`;
+  while (g.measureText(word).width > w * 0.94 && size > 8) {
+    size -= 2;
+    g.font = `bold ${size}px sans-serif`;
+  }
+  g.fillText(word, w / 2, h / 2 + 1);
+  const d = g.getImageData(0, 0, w, h).data;
+  for (let y = 0; y < OV_H; y++)
+    for (let x = 0; x < OV_W; x++) {
+      let dark = 0;
+      for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) if (d[((y * 4 + dy) * w + x * 4 + dx) * 4] < 128) dark++;
+      if (dark >= 6) out.add(y * OV_W + x);
+    }
+  return out;
+}
+function makeLayers(word: string, decoy: string): Set<number>[] {
+  const real = textCells(word);
+  const fake = textCells(decoy);
+  const r = rng(45);
+  const layers = [new Set<number>(), new Set<number>(), new Set<number>()];
+  for (let i = 0; i < OV_W * OV_H; i++) {
+    if (real.has(i)) {
+      layers.forEach((l) => l.add(i));
+    } else if (fake.has(i)) {
+      layers[0].add(i);
+      layers[1].add(i); // 2枚だけ重ねると、ひっかけの言葉が見える
+    } else {
+      const m = 1 + Math.floor(r() * 6); // 1〜6：3枚すべてには入らない
+      for (let k = 0; k < 3; k++) if (m & (1 << k)) layers[k].add(i);
+      if (layers.every((l) => l.has(i))) layers[Math.floor(r() * 3)].delete(i);
+    }
+  }
+  return layers;
+}
+const OV_COL = ['#ff6b6b', '#6bb4ff', '#ffd23f'];
+const OV_NAME = ['赤', '青', '黄'];
+
+function GOverlay({ cfg, onSolve }: { cfg: WidgetCfg; onSolve: () => void }) {
+  const layers = useMemo(() => makeLayers(cfg.word ?? 'たよって', cfg.decoy ?? 'ひとりで'), [cfg.word, cfg.decoy]);
+  const [on, setOn] = useState([false, false, false]);
+  const cells = [];
+  for (let i = 0; i < OV_W * OV_H; i++) {
+    const hits = on.map((v, k) => (v && layers[k].has(i) ? k : -1)).filter((k) => k >= 0);
+    const n = on.filter(Boolean).length;
+    let bg = 'transparent';
+    if (hits.length === 3) bg = '#000';
+    else if (hits.length > 0 && n > 0) bg = hits.length === 1 ? OV_COL[hits[0]] + '88' : '#7a5a8a99';
+    cells.push(<span key={i} className="ov-cell" style={{ background: bg }} />);
+  }
+  return (
+    <section className="card w45" aria-label="重ね見">
+      {cfg.prompt && <p className="small multiline">{cfg.prompt}</p>}
+      <div className="ov-grid" style={{ gridTemplateColumns: `repeat(${OV_W}, 1fr)` }} role="img" aria-label="重ねたクリアファイル">
+        {cells}
+      </div>
+      <div className="board-chips">
+        {OV_NAME.map((n, k) => (
+          <button key={n} type="button" className={`chip ${on[k] ? 'on' : ''}`} aria-pressed={on[k]} onClick={() => setOn((v) => v.map((x, i) => (i === k ? !x : x)))}>
+            {n}のファイル{on[k] ? '：重ねた' : ''}
+          </button>
+        ))}
+      </div>
+      <AnswerBox answers={cfg.answers ?? []} onOk={onSolve} label="黒くなったところの言葉" />
     </section>
   );
 }

@@ -1,3 +1,6 @@
+import { ChaseScreen, chaseInProgress } from './ChaseScreen';
+import { RiftARScreen } from './RiftARScreen';
+import portalImg from './rift-portal.webp';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ryuka from './ryuka.webp';
 import { DialogueScreen } from './DialogueScreen';
@@ -18,6 +21,7 @@ const DEFAULT_POS: LL = { lat: 34.6724, lon: 135.5012 }; // 位置情報が使�
 const NEAR_FIND = 60; // ？を開けられる距離(m)
 const NEAR_SURFACE = 150;
 const NEAR_DEEP = 100;
+const AR_SHOW_M = 300; // ARでゆがみを探せる距離(m)
 const WALK_M_PER_MIN = 70;
 
 function seedOf(id: string): number {
@@ -42,6 +46,8 @@ type Walk = {
 
 type Phase =
   | { t: 'map' }
+  | { t: 'chase' }
+  | { t: 'riftar'; p: MapPoint }
   | { t: 'info'; p: MapPoint }
   | { t: 'deepinfo'; p: MapPoint }
   | { t: 'surface'; p: MapPoint }
@@ -307,6 +313,20 @@ export function MapScreen({ dev, onBack }: Props) {
   }
 
   // ---------- 遊ぶ画面 ----------
+  if (phase.t === 'riftar') {
+    const p = phase.p;
+    return (
+      <RiftARScreen
+        dev={dev}
+        name={p.name}
+        target={p}
+        pos={pos}
+        onBack={() => setPhase({ t: 'map' })}
+        onArrive={() => setPhase({ t: 'deepinfo', p })}
+      />
+    );
+  }
+  if (phase.t === 'chase') return <ChaseScreen onExit={() => setPhase({ t: 'map' })} />;
   if (phase.t === 'surface') {
     const p = phase.p;
     return (
@@ -393,6 +413,9 @@ export function MapScreen({ dev, onBack }: Props) {
   }
 
   // ---------- 地図 ----------
+  const nearRift = points
+    .filter((p) => effKind(p) === 'rift' && (dev || dist(p) <= AR_SHOW_M))
+    .sort((a, b) => dist(a) - dist(b))[0] ?? null;
   const selected = phase.t === 'info' || phase.t === 'deepinfo' ? phase.p : null;
   const mpp = (156543.03392 * Math.cos((center.lat * Math.PI) / 180)) / 2 ** z;
   return (
@@ -402,6 +425,15 @@ export function MapScreen({ dev, onBack }: Props) {
         <span className="map-title">ゆがみマップ</span>
         <span className="dlg-btn" aria-label="預かりもの">預かりもの {save.items}</span>
       </header>
+      <button type="button" className="chase-btn" onClick={() => { track('chase_open'); setPhase({ t: 'chase' }); }}>
+        🏃 どろぼうを追う『いまからでも』{chaseInProgress() ? '（つづき）' : '（試作）'}
+      </button>
+
+      {nearRift && (
+        <button type="button" className="rift-near-btn" onClick={() => { track('rift_ar_open'); setPhase({ t: 'riftar', p: nearRift }); }}>
+          <img src={portalImg} alt="" /> 近くにゆがみ（約{dist(nearRift)}m）ARで探す
+        </button>
+      )}
 
       <div
         ref={boxRef}
@@ -469,7 +501,7 @@ export function MapScreen({ dev, onBack }: Props) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => tapPoint(p)}
             >
-              {k === 'rift' ? '◆' : k === 'unknown' ? '？' : '✓'}
+              {k === 'rift' ? <img className="mp-portal" src={portalImg} alt="" /> : k === 'unknown' ? '？' : '✓'}
             </button>
           );
         })}
@@ -562,6 +594,9 @@ export function MapScreen({ dev, onBack }: Props) {
               </button>
               <button type="button" className="btn primary" onClick={() => setPhase({ t: 'deepinfo', p: selected })}>
                 ゆがみの中へ入る（根本から解決）
+              </button>
+              <button type="button" className="btn secondary" onClick={() => setPhase({ t: 'riftar', p: selected })}>
+                📷 ARでゆがみを探す（方向と距離）
               </button>
               <button type="button" className="btn ghost" onClick={() => setPhase({ t: 'map' })}>とじる</button>
             </div>
