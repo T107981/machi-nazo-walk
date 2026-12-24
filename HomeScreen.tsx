@@ -112,7 +112,10 @@ export function HomeScreen({ story, resume, onStartNew, onResume, onBack, codena
   return (
     <main className="home2" aria-label="ホーム">
       <div className="home2-bg" style={{ backgroundImage: `url(${homeImg})` }} aria-hidden="true" />
-      <div className="home2-stage" style={{ backgroundImage: `url(${homeImg})` }}>
+      <div className="home2-stage">
+        <div className="home2-art" style={{ backgroundImage: `url(${homeImg})` }} aria-hidden="true" />
+        <div className="home2-ext top" style={{ backgroundImage: `url(${homeImg})` }} aria-hidden="true" />
+        <div className="home2-ext bot" style={{ backgroundImage: `url(${homeImg})` }} aria-hidden="true" />
         {go('profile', 'プロフィール', () => open('profile'))}
         <span className="hh-prof" style={style('profile')} aria-hidden="true">
           <span className="hh-prof-ico">{profile.icon}</span>

@@ -10,7 +10,11 @@ export function TitleScreen({ onStart }: Props) {
     <main className="screen title" onClick={onStart}>
       <h1 className="sr-only">カサナリア</h1>
       <img className="title-bg" src={kv} alt="" aria-hidden="true" />
-      <img className="title-kv" src={kv} alt="カサナリア　この場所には、もうひとつのセカイがある" />
+      <div className="title-stage" role="img" aria-label="カサナリア　この場所には、もうひとつのセカイがある">
+        <div className="title-ext top" style={{ backgroundImage: `url(${kv})` }} aria-hidden="true" />
+        <div className="title-pic" style={{ backgroundImage: `url(${kv})` }} />
+        <div className="title-ext bot" style={{ backgroundImage: `url(${kv})` }} aria-hidden="true" />
+      </div>
       <div className="title-tap">
         <button type="button" className="btn primary" onClick={onStart}>
           TAP TO START

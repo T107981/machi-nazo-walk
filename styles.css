@@ -1944,3 +1944,44 @@ html, body { overflow-x: hidden; }
 .dm.done{opacity:.7}
 .hh-tag { padding-bottom: 17%; }
 .hh.dia { align-items: flex-end; justify-content: center; display: flex; padding-bottom: 17%; box-sizing: border-box; }
+
+/* ===== どのスマホでも、余白が目立たないように ===== */
+/* ホーム：絵はそのままの比率で。上下にあまる分は、絵のいちばん上／下の端を、鏡のようにのばしてつなぐ */
+.home2-stage {
+  --sw: min(100vw, calc(100dvh * 941 / 1672));
+  --sh: min(100dvh, calc(var(--sw) * 1672 / 941));
+  --ext: calc((100dvh - var(--sh)) / 2);
+  width: var(--sw);
+  height: var(--sh);
+  max-width: none; max-height: none;
+  box-shadow: none;
+  background: none !important;
+}
+.home2-art { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; }
+.home2-ext {
+  position: absolute; left: 0; width: 100%; height: var(--ext); pointer-events: none;
+  background-size: 100% calc(var(--ext) * 1672 / 40); background-repeat: no-repeat;
+  transform: scaleY(-1);
+}
+.home2-ext.top { top: calc(var(--ext) * -1); background-position: top; }
+.home2-ext.bot { bottom: calc(var(--ext) * -1); background-position: bottom; }
+.home2-bg { filter: blur(22px) brightness(0.85) saturate(1.1); background-size: 100% 100%; }
+.hh-tag { padding-bottom: 9%; }
+.hh.dia { padding-bottom: 9%; }
+/* タイトル：絵はそのままの比率で。上下にあまる分は、絵の端を鏡のようにのばしてつなぐ */
+.title-stage {
+  --sw: min(100vw, 430px, calc(100dvh * 800 / 1200));
+  --sh: calc(var(--sw) * 1.5);
+  --ext: max(0px, calc((100dvh - var(--sh)) / 2));
+  position: absolute; left: 0; right: 0; margin: 0 auto; top: var(--ext);
+  width: var(--sw); height: var(--sh);
+  animation: dlg-in 0.8s ease both;
+}
+.title-pic { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; }
+.title-ext { position: absolute; left: 0; width: 100%; height: var(--ext); background-repeat: no-repeat; background-size: 100% calc(var(--ext) * 1200 / 60); transform: scaleY(-1); filter: blur(3px); }
+.title-ext.top { top: calc(var(--ext) * -1); background-position: top; }
+.title-ext.bot { bottom: calc(var(--ext) * -1); background-position: bottom; }
+.title-bg { filter: blur(22px) brightness(0.85) saturate(1.1); }
+
+.mp.sel{outline:3px solid #ffd070;outline-offset:3px;border-radius:50%}
+.map-dev{top:176px;max-width:70%}

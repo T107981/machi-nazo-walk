@@ -135,12 +135,46 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
   };
 
   // 見える範囲のポイント
-  const points = useMemo(() => {
+  const basePoints = useMemo(() => {
     const a = unproject(cpx.x - size.w / 2 - 60, cpx.y + size.h / 2 + 60, z);
     const b = unproject(cpx.x + size.w / 2 + 60, cpx.y - size.h / 2 - 60, z);
     return pointsInBounds(a.lat, a.lon, b.lat, b.lon);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Math.round(cpx.x / 80), Math.round(cpx.y / 80), z, size.w, size.h]);
+
+  // 開発モード：ゆがみの位置を動かす（動かした位置は、この端末に保存）
+  const [riftMov, setRiftMov] = useState<Record<string, MapPoint>>(() => {
+    if (!dev) return {};
+    try { return JSON.parse(localStorage.getItem('machi-nazo:dev:riftmov') || '{}'); } catch { return {}; }
+  });
+  const [moveMode, setMoveMode] = useState(false);
+  const [moveSel, setMoveSel] = useState<string | null>(null);
+  function putRift(p: MapPoint, at: { lat: number; lon: number }) {
+    const next = { ...riftMov, [p.id]: { ...p, lat: at.lat, lon: at.lon } };
+    setRiftMov(next);
+    try { localStorage.setItem('machi-nazo:dev:riftmov', JSON.stringify(next)); } catch { /* 保存できなくても続けられる */ }
+  }
+  const points = useMemo(() => {
+    const ids = Object.keys(riftMov);
+    if (!ids.length) return basePoints;
+    const out = basePoints.map((p) => riftMov[p.id] ?? p);
+    for (const id of ids) if (!out.some((p) => p.id === id)) out.push(riftMov[id]);
+    return out;
+  }, [basePoints, riftMov]);
+  /** 自分の北に、n メートルの所へ置く（選んだゆがみ、なければ いちばん近いゆがみ） */
+  function placeNorth(n: number) {
+    const rifts = points.filter((p) => effKind(p) === 'rift');
+    const t = (moveSel && rifts.find((p) => p.id === moveSel)) || [...rifts].sort((a, b) => distanceM(pos, a) - distanceM(pos, b))[0];
+    if (!t) { setMsg('近くにゆがみが見つかりません。地図を動かして、ゆがみを表示してください。'); return; }
+    putRift(t, { lat: pos.lat + n / 111320, lon: pos.lon });
+    setMoveSel(t.id);
+    setMsg(`${t.name} を、自分の北 ${n}m に置きました。`);
+  }
+  function resetRifts() {
+    setRiftMov({}); setMoveSel(null);
+    try { localStorage.removeItem('machi-nazo:dev:riftmov'); } catch { /* 無視 */ }
+    setMsg('ゆがみの位置を、元に戻しました。');
+  }
 
   // タイル
   const tiles: Array<{ key: string; src: string; left: number; top: number }> = [];
@@ -262,6 +296,10 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
   const allowed = (p: MapPoint, lim: number) => noLimit || dist(p) <= lim;
 
   function tapPoint(p: MapPoint) {
+    if (dev && moveMode) {
+      if (effKind(p) === 'rift') { setMoveSel(p.id); setMsg(`${p.name} を選びました。動かしたい場所の地図をタップしてください。`); }
+      return;
+    }
     setMsg('');
     clearRoute();
     const k = effKind(p);
@@ -307,6 +345,15 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
   function onUp(e: React.PointerEvent) {
     const d = drag.current;
     drag.current = null;
+    if (d && !d.moved && dev && moveMode) {
+      const t = points.find((q) => q.id === moveSel);
+      if (t) {
+        const r = boxRef.current!.getBoundingClientRect();
+        putRift(t, unproject(cpx.x + (e.clientX - r.left) - size.w / 2, cpx.y + (e.clientY - r.top) - size.h / 2, z));
+        setMsg(`${t.name} を動かしました。`);
+      } else setMsg('先に、動かしたいゆがみをタップしてください。');
+      return;
+    }
     if (d && !d.moved && teleport) {
       const r = boxRef.current!.getBoundingClientRect();
       const p = unproject(cpx.x + (e.clientX - r.left) - size.w / 2, cpx.y + (e.clientY - r.top) - size.h / 2, z);
@@ -507,7 +554,7 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
             <button
               key={p.id}
               type="button"
-              className={`mp ${k} ${done ? 'done' : ''}`}
+              className={`mp ${k} ${done ? 'done' : ''} ${moveSel === p.id && moveMode ? 'sel' : ''}`}
               style={{ left: s.x, top: s.y }}
               aria-label={k === 'rift' ? `ゆがみ ${p.name}` : k === 'unknown' ? '？ポイント' : '拾い済み'}
               onPointerDown={(e) => e.stopPropagation()}
@@ -553,6 +600,17 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
           <button type="button" className={`dlg-btn ${noLimit ? 'on' : ''}`} onClick={() => setNoLimit((v) => !v)}>
             距離制限なし{noLimit ? 'ON' : 'OFF'}
           </button>
+          <button type="button" className={`dlg-btn ${moveMode ? 'on' : ''}`} onClick={() => { setMoveMode((v) => !v); if (!moveMode) setTeleport(false); }}>
+            ゆがみを動かす{moveMode ? 'ON（ゆがみ→場所の順にタップ）' : 'OFF'}
+          </button>
+          {moveMode && (
+            <>
+              <button type="button" className="dlg-btn" onClick={() => placeNorth(100)}>自分の北100mへ</button>
+              <button type="button" className="dlg-btn" onClick={() => placeNorth(25)}>北25mへ</button>
+              <button type="button" className="dlg-btn" onClick={() => placeNorth(8)}>北8mへ</button>
+              <button type="button" className="dlg-btn" onClick={resetRifts}>位置を元に戻す</button>
+            </>
+          )}
         </div>
       )}
 
