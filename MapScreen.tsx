@@ -351,7 +351,17 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
         const r = boxRef.current!.getBoundingClientRect();
         putRift(t, unproject(cpx.x + (e.clientX - r.left) - size.w / 2, cpx.y + (e.clientY - r.top) - size.h / 2, z));
         setMsg(`${t.name} を動かしました。`);
-      } else setMsg('先に、動かしたいゆがみをタップしてください。');
+      } else {
+        // 何も選んでいないときは、タップした所に、新しいゆがみを置く
+        const r = boxRef.current!.getBoundingClientRect();
+        const at = unproject(cpx.x + (e.clientX - r.left) - size.w / 2, cpx.y + (e.clientY - r.top) - size.h / 2, z);
+        const tpl = points.find((q) => q.kind === 'rift') ?? basePoints[0];
+        if (!tpl) { setMsg('地図を少し動かして、ゆがみを表示してから、もう一度タップしてください。'); return; }
+        const np: MapPoint = { ...tpl, id: `dev:${Date.now()}`, kind: 'rift', hidden: 'rift', lat: at.lat, lon: at.lon };
+        putRift(np, at);
+        setMoveSel(np.id);
+        setMsg('新しいゆがみを置きました（選択中。もう一度タップすると、その場所へ動きます）。');
+      }
       return;
     }
     if (d && !d.moved && teleport) {
@@ -601,10 +611,11 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
             距離制限なし{noLimit ? 'ON' : 'OFF'}
           </button>
           <button type="button" className={`dlg-btn ${moveMode ? 'on' : ''}`} onClick={() => { setMoveMode((v) => !v); if (!moveMode) setTeleport(false); }}>
-            ゆがみを動かす{moveMode ? 'ON（ゆがみ→場所の順にタップ）' : 'OFF'}
+            ゆがみを置く・動かす{moveMode ? 'ON（ゆがみ→場所の順にタップ）' : 'OFF'}
           </button>
           {moveMode && (
             <>
+              <button type="button" className="dlg-btn" onClick={() => { setMoveSel(null); setMsg('選択をはずしました。地図をタップすると、新しいゆがみを置きます。'); }}>選択をはずす（次は新しく置く）</button>
               <button type="button" className="dlg-btn" onClick={() => placeNorth(100)}>自分の北100mへ</button>
               <button type="button" className="dlg-btn" onClick={() => placeNorth(25)}>北25mへ</button>
               <button type="button" className="dlg-btn" onClick={() => placeNorth(8)}>北8mへ</button>
