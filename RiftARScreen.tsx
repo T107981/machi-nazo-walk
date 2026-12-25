@@ -44,6 +44,10 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cam, setCam] = useState<Cam>('idle');
+  // 映像の状態：wait=つなぎ中／playing=再生中／blocked=つながったが再生されない（iPhoneで、自動再生が止められたとき）
+  const [vid, setVid] = useState<'wait' | 'playing' | 'blocked'>('wait');
+  const [camErr, setCamErr] = useState('');
+  const [vidInfo, setVidInfo] = useState('');
   const [heading, setHeading] = useState<number | null>(null);
   const [pitch, setPitch] = useState(0);
   const [simD, setSimD] = useState<number | null>(null);
@@ -72,6 +76,59 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
     return () => window.removeEventListener('resize', on);
   }, []);
 
+  // カメラ映像を video に流し込む。video 要素は cam が 'on' になって描画されてから現れるので、
+  // 描画の完了を待ってから（effect で）つなぐ。以前は requestAnimationFrame で流していたが、
+  // 描画より先に走ると video が無く、映像が届かず真っ暗になることがあった。
+  // iPhone（Safari・iPhoneのChrome）は、自動再生を止めることがある。その場合は、画面をタップして再生を始められる。
+  useEffect(() => {
+    if (cam !== 'on') return;
+    const v = videoRef.current;
+    const stream = streamRef.current;
+    if (!v || !stream) return;
+    setVid('wait');
+    setCamErr('');
+    v.muted = true;
+    v.defaultMuted = true;
+    v.playsInline = true;
+    v.setAttribute('muted', '');
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.setAttribute('autoplay', '');
+    if (v.srcObject !== stream) v.srcObject = stream;
+    const onPlaying = () => {
+      setVid('playing');
+      setVidInfo(`${v.videoWidth}×${v.videoHeight}`);
+    };
+    const play = () => {
+      void v.play().then(onPlaying).catch((e: unknown) => {
+        setVid('blocked');
+        setCamErr(e instanceof Error ? e.name : String(e));
+      });
+    };
+    play();
+    v.addEventListener('loadedmetadata', play);
+    v.addEventListener('playing', onPlaying);
+    // 1.5秒たっても再生が始まらないときは、タップで始めてもらう
+    const t = window.setTimeout(() => {
+      if (v.paused || v.readyState < 2 || v.videoWidth === 0) setVid((x) => (x === 'playing' ? x : 'blocked'));
+    }, 1500);
+    return () => {
+      window.clearTimeout(t);
+      v.removeEventListener('loadedmetadata', play);
+      v.removeEventListener('playing', onPlaying);
+    };
+  }, [cam]);
+
+  function tapPlay() {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = true;
+    void v.play().then(() => {
+      setVid('playing');
+      setVidInfo(`${v.videoWidth}×${v.videoHeight}`);
+    }).catch((e: unknown) => setCamErr(e instanceof Error ? e.name : String(e)));
+  }
+
   // デイリーミッション：ARでゆがみを探す
   useEffect(() => {
     if (cam === 'on' || dev) markMission('ar');
@@ -98,10 +155,13 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
       const prev = smooth.current;
       const v = prev === null ? raw : (prev + angleDiff(raw, prev) * 0.25 + 360) % 360;
       smooth.current = v;
-      setHeading(v);
+      setHeading((prevH) => (prevH !== null && Math.abs(angleDiff(v, prevH)) < 0.6 ? prevH : v));
     }
     function onOrient(e: DeviceOrientationEvent & { webkitCompassHeading?: number }) {
-      if (e.beta != null) setPitch(e.beta - 90);
+      if (e.beta != null) {
+        const pv = Math.round(e.beta - 90);
+        setPitch((prevP) => (prevP === pv ? prevP : pv));
+      }
       if (typeof e.webkitCompassHeading === 'number') {
         put(e.webkitCompassHeading); // iPhone：北を0度にした向き
         return;
@@ -143,14 +203,8 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
       setSimD(null);
       setCam('on');
       track('rift_ar_start');
-      requestAnimationFrame(() => {
-        const v = videoRef.current;
-        if (v) {
-          v.srcObject = stream;
-          void v.play().catch(() => undefined);
-        }
-      });
-    } catch {
+    } catch (e) {
+      setCamErr(e instanceof Error ? e.name : String(e));
       setCam('denied');
     }
   }
@@ -172,7 +226,7 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
             <li>方位は、スマホの磁気センサーを使うため、ずれることがあります（試作）。</li>
           </ul>
         </section>
-        {cam === 'denied' && <p className="feedback wrong" role="status">カメラを使えませんでした。ブラウザやスマホの設定で、このサイトのカメラを許可してください。</p>}
+        {cam === 'denied' && <p className="feedback wrong" role="status">カメラを使えませんでした。ブラウザやスマホの設定で、このサイトのカメラを許可してください。{camErr && <span className="muted">（原因：{camErr}）</span>}</p>}
         {cam === 'unsupported' && <p className="feedback wrong" role="status">この端末では、カメラが使えません。</p>}
         <div className="actions">
           <button type="button" className="btn primary" onClick={start} disabled={cam === 'starting'}>
@@ -196,6 +250,12 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
   return (
     <main className="ar" aria-label="ゆがみ探し（AR）">
       {cam === 'on' && <video ref={videoRef} className="ar-video" playsInline muted autoPlay />}
+      {cam === 'on' && vid !== 'playing' && (
+        <button type="button" className="rift-tapplay" onClick={tapPlay}>
+          {vid === 'wait' ? 'カメラをつないでいます…' : 'タップして、カメラの映像を表示する'}
+          {camErr && <small>（{camErr}）</small>}
+        </button>
+      )}
       {cam !== 'on' && <div className="ar-video ar-fake" />}
       {visible && (
         <img
@@ -222,10 +282,11 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
       {d <= AR_ARRIVE_M && <p className="rift-arrive" role="status">ゆがみの前に着いた！ルートを選ぼう…</p>}
       {d > AR_ARRIVE_M && <p className="ar-hint">{d > AR_SEE_M ? `ゆがみの${AR_SEE_M}m圏内に入ると、見え始めます。` : 'ゆがみの方向を向くと見えるよ。近づくほど、大きくなる。'}</p>}
       {dev && cam !== 'on' && (
-        <button type="button" className="dlg-btn rift-cam-btn" onClick={start} disabled={cam === 'starting'}>
-          📷 実際のカメラで見る{cam === 'denied' ? '（カメラを許可してください）' : ''}
+        <button type="button" className="btn primary rift-cam-big" onClick={start} disabled={cam === 'starting'}>
+          📷 カメラを起動する（実際のカメラで見る）{cam === 'denied' ? `（失敗：${camErr || '許可してください'}）` : ''}
         </button>
       )}
+      {dev && cam === 'on' && <span className="dlg-btn rift-vid-info">映像：{vid === 'playing' ? `再生中 ${vidInfo}` : vid === 'wait' ? 'つなぎ中' : '再生待ち'}</span>}
       {dev && cam === 'on' && (
         <button type="button" className="dlg-btn rift-cam-btn" onClick={() => setShowDev((v) => !v)}>
           調整{showDev ? 'を閉じる' : '（距離・向き）'}

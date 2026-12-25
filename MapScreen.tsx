@@ -56,6 +56,37 @@ type Phase =
   | { t: 'deep'; p: MapPoint; step: number };
 
 /** ゆがみマップ：現在地（リュカ）・ゆがみ・？ポイントを、実際の地図の上に表示する */
+/** パネルの上の「つまみ」。下へスライド（またはタップ）で縮め、縮んだ状態で上へスライド（またはタップ）で戻す */
+function SheetGrip({ min, setMin, summary }: { min: boolean; setMin: (v: boolean) => void; summary: string }) {
+  const start = useRef<number | null>(null);
+  const moved = useRef(false);
+  return (
+    <button
+      type="button"
+      className="sheet-grip"
+      aria-expanded={!min}
+      aria-label={min ? 'パネルを開く（上へスライド）' : 'パネルを縮める（下へスライド）'}
+      onPointerDown={(e) => {
+        start.current = e.clientY;
+        moved.current = false;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (start.current === null) return;
+        const dy = e.clientY - start.current;
+        if (dy > 28) { setMin(true); moved.current = true; start.current = e.clientY; }
+        else if (dy < -28) { setMin(false); moved.current = true; start.current = e.clientY; }
+      }}
+      onPointerUp={() => { start.current = null; }}
+      onPointerCancel={() => { start.current = null; }}
+      onClick={() => { if (!moved.current) setMin(!min); moved.current = false; }}
+    >
+      <span className="sheet-bar" aria-hidden="true" />
+      <span className="sheet-label">{min ? `▲ 上へスライドして戻す　${summary}` : '▼ 下へスライドして、地図を見る'}</span>
+    </button>
+  );
+}
+
 export function MapScreen({ dev, bigOpen, onBack }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 390, h: 600 });
@@ -75,6 +106,16 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
   const [phase, setPhase] = useState<Phase>({ t: 'map' });
   const [msg, setMsg] = useState('');
   const [route, setRoute] = useState(false);
+  // 下のパネル（ゆがみの情報・ルート選択・歩く案内）を、下へ縮めて地図を見えるようにする
+  const [sheetMin, setSheetMin] = useState(false);
+  const sheetKey = `${phase.t}:${'p' in phase ? phase.p.id : ''}:${walk ? `${walk.sub}${walk.i}` : ''}`;
+  useEffect(() => {
+    setSheetMin(false);
+  }, [sheetKey]);
+  // ルート予測を出したら、地図が見えるように、パネルを縮める。消したら、元に戻す
+  useEffect(() => {
+    setSheetMin(route && !!routeLine);
+  }, [route, routeLine]);
   // 開発モードでは、最初から「テレポートON・距離制限なし」にする（地図をタップすると、リュカがそこへ移動する）
   const [teleport, setTeleport] = useState(dev);
   const [noLimit, setNoLimit] = useState(dev);
@@ -638,7 +679,8 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
         const d = Math.round(distanceM(pos, target));
         const near = noLimit || d <= (walk.i < 3 ? 40 : 60);
         return (
-          <section className="map-sheet" aria-label="ルートを歩く">
+          <section className={`map-sheet ${sheetMin ? 'min' : ''}`} aria-label="ルートを歩く">
+            <SheetGrip min={sheetMin} setMin={setSheetMin} summary={`${walk.i < 3 ? `第${walk.i + 1}階層へ` : walk.oneWay ? '核へ向かう' : '核（入口）へ戻る'} ／ あと約 ${d}m`} />
             <p className="eyebrow">ルートを歩いて解く ／ {walk.p.name}</p>
             <p className="small">
               {walk.real ? '地図の点線が、道に沿った予測ルートです。' : '道路データを取得できなかったため、点線は目安の直線です。'}
@@ -663,7 +705,8 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
       })()}
 
       {!walk && selected && (
-        <section className="map-sheet" aria-label="ゆがみの情報">
+        <section className={`map-sheet ${sheetMin ? 'min' : ''}`} aria-label="ゆがみの情報">
+            <SheetGrip min={sheetMin} setMin={setSheetMin} summary={`${selected.name}${phase.t === 'deepinfo' && route && routeStat ? ` ／ 予測ルート 約${Math.round(routeStat.len)}m・歩いて約${routeStat.min}分` : ` ／ 現在地から ${dist(selected)}m`}`} />
           <p className="eyebrow">ゆがみ ／ 現在地から {dist(selected)}m</p>
           <h2 className="stage-title">{selected.name}</h2>
           <p className="small">ゆがみの世界：{selected.world.icon} {selected.world.name}（全{selected.world.floors}階層）</p>

@@ -1987,3 +1987,17 @@ html, body { overflow-x: hidden; }
 .map-dev{top:176px;max-width:70%}
 
 .rift-cam-btn{position:absolute;z-index:6;right:10px;top:52px}
+
+/* 下のパネルを縮める */
+.map-sheet { transition: transform .28s ease; }
+.map-sheet.min { transform: translateY(calc(100% - 62px - env(safe-area-inset-bottom))); overflow: hidden; }
+.sheet-grip { display: block; width: 100%; margin: -6px 0 8px; padding: 6px 0 4px; border: none; background: none; color: #ffe2a0; cursor: pointer; touch-action: none; text-align: center; font-size: .78rem; font-weight: 700; }
+.sheet-bar { display: block; width: 44px; height: 5px; border-radius: 3px; background: rgba(255, 226, 160, .7); margin: 0 auto 6px; }
+.sheet-label { display: block; line-height: 1.35; }
+.map-sheet.min .sheet-label { font-size: .74rem; }
+
+/* カメラ：映像が出ないとき・開発モードの起動ボタン */
+.rift-tapplay{position:absolute;z-index:5;left:50%;top:38%;transform:translateX(-50%);max-width:86%;padding:14px 20px;border-radius:16px;border:1px solid rgba(255,226,160,.8);background:rgba(8,15,48,.92);color:#ffe2a0;font-size:1rem;font-weight:700;text-align:center}
+.rift-tapplay small{display:block;margin-top:4px;font-size:.72rem;color:#c9d0f0;font-weight:400}
+.rift-cam-big{position:absolute;z-index:6;left:50%;top:30%;transform:translateX(-50%);width:84%;max-width:340px}
+.rift-vid-info{position:absolute;z-index:6;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:.72rem}
