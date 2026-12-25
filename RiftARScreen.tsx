@@ -48,6 +48,7 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
   const [pitch, setPitch] = useState(0);
   const [simD, setSimD] = useState<number | null>(null);
   const [simH, setSimH] = useState(0);
+  const [showDev, setShowDev] = useState(false);
   const [size, setSize] = useState({ w: 390, h: 800 });
   const arrived = useRef(false);
   const smooth = useRef<number | null>(null);
@@ -139,6 +140,7 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
       }
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       streamRef.current = stream;
+      setSimD(null);
       setCam('on');
       track('rift_ar_start');
       requestAnimationFrame(() => {
@@ -219,7 +221,17 @@ export function RiftARScreen({ dev, name, target, pos, onBack, onArrive }: Props
       {h === null && <p className="rift-dir" role="status">向きのセンサーが使えないため、方向がわかりません。許可を確認してください。</p>}
       {d <= AR_ARRIVE_M && <p className="rift-arrive" role="status">ゆがみの前に着いた！ルートを選ぼう…</p>}
       {d > AR_ARRIVE_M && <p className="ar-hint">{d > AR_SEE_M ? `ゆがみの${AR_SEE_M}m圏内に入ると、見え始めます。` : 'ゆがみの方向を向くと見えるよ。近づくほど、大きくなる。'}</p>}
-      {dev && (
+      {dev && cam !== 'on' && (
+        <button type="button" className="dlg-btn rift-cam-btn" onClick={start} disabled={cam === 'starting'}>
+          📷 実際のカメラで見る{cam === 'denied' ? '（カメラを許可してください）' : ''}
+        </button>
+      )}
+      {dev && cam === 'on' && (
+        <button type="button" className="dlg-btn rift-cam-btn" onClick={() => setShowDev((v) => !v)}>
+          調整{showDev ? 'を閉じる' : '（距離・向き）'}
+        </button>
+      )}
+      {dev && (cam !== 'on' || showDev) && (
         <div className="ar-dev rift-dev">
           <label className="dlg-btn">
             距離 {Math.round(d)}m

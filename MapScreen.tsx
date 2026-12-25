@@ -167,8 +167,10 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
     const t = (moveSel && rifts.find((p) => p.id === moveSel)) || [...rifts].sort((a, b) => distanceM(pos, a) - distanceM(pos, b))[0];
     if (!t) { setMsg('近くにゆがみが見つかりません。地図を動かして、ゆがみを表示してください。'); return; }
     putRift(t, { lat: pos.lat + n / 111320, lon: pos.lon });
-    setMoveSel(t.id);
-    setMsg(`${t.name} を、自分の北 ${n}m に置きました。`);
+    setMoveSel(null);
+    setMoveMode(false);
+    setTeleport(false);
+    setMsg(`${t.name} を、自分の北 ${n}m に置いて固定しました（テレポートはOFF）。実際のカメラで見るには、そのゆがみの近くで「ARで探す」を押してください。`);
   }
   function resetRifts() {
     setRiftMov({}); setMoveSel(null);
@@ -350,7 +352,11 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
       if (t) {
         const r = boxRef.current!.getBoundingClientRect();
         putRift(t, unproject(cpx.x + (e.clientX - r.left) - size.w / 2, cpx.y + (e.clientY - r.top) - size.h / 2, z));
-        setMsg(`${t.name} を動かしました。`);
+        // 置いたら固定する（動かないようにして、実際のカメラで見られる）
+        setMoveSel(null);
+        setMoveMode(false);
+        setTeleport(false);
+        setMsg(`${t.name} をここに固定しました。実際に歩いて近づくと、ARで見られます（テレポートはOFFにしました）。動かしたいときは、もう一度「ゆがみを置く・動かす」をONにしてください。`);
       } else {
         // 何も選んでいないときは、タップした所に、新しいゆがみを置く
         const r = boxRef.current!.getBoundingClientRect();
@@ -359,8 +365,10 @@ export function MapScreen({ dev, bigOpen, onBack }: Props) {
         if (!tpl) { setMsg('地図を少し動かして、ゆがみを表示してから、もう一度タップしてください。'); return; }
         const np: MapPoint = { ...tpl, id: `dev:${Date.now()}`, kind: 'rift', hidden: 'rift', lat: at.lat, lon: at.lon };
         putRift(np, at);
-        setMoveSel(np.id);
-        setMsg('新しいゆがみを置きました（選択中。もう一度タップすると、その場所へ動きます）。');
+        setMoveSel(null);
+        setMoveMode(false);
+        setTeleport(false);
+        setMsg('新しいゆがみを置いて、固定しました。実際に歩いて近づくと、ARで見られます（テレポートはOFFにしました）。動かしたいときは、もう一度「ゆがみを置く・動かす」をONにして、ゆがみをタップしてください。');
       }
       return;
     }

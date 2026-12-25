@@ -1985,3 +1985,5 @@ html, body { overflow-x: hidden; }
 
 .mp.sel{outline:3px solid #ffd070;outline-offset:3px;border-radius:50%}
 .map-dev{top:176px;max-width:70%}
+
+.rift-cam-btn{position:absolute;z-index:6;right:10px;top:52px}

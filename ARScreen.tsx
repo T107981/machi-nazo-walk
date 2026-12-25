@@ -45,6 +45,20 @@ export function ARScreen({ dev, onBack }: Props) {
     streamRef.current = null;
   }
   useEffect(() => stop, []);
+  // video 要素は cam が 'on' になって描画されてから現れる。描画の完了後（effect）にカメラ映像をつなぐ
+  useEffect(() => {
+    if (cam !== 'on') return;
+    const v = videoRef.current;
+    const stream = streamRef.current;
+    if (!v || !stream) return;
+    v.muted = true;
+    v.setAttribute('playsinline', '');
+    if (v.srcObject !== stream) v.srcObject = stream;
+    const play = () => void v.play().catch(() => undefined);
+    play();
+    v.addEventListener('loadedmetadata', play);
+    return () => v.removeEventListener('loadedmetadata', play);
+  }, [cam]);
 
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -70,14 +84,6 @@ export function ARScreen({ dev, onBack }: Props) {
       streamRef.current = stream;
       setCam('on');
       track('ar_start');
-      // video 要素は、cam が 'on' になってから描画されるので、次の描画後に流し込む
-      requestAnimationFrame(() => {
-        const v = videoRef.current;
-        if (v) {
-          v.srcObject = stream;
-          void v.play().catch(() => undefined);
-        }
-      });
     } catch {
       setCam('denied');
     }
